@@ -53,20 +53,25 @@ function buildQR(seed) {
 }
 
 function Navbar() {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const close = () => setMenuOpen(false)
   return (
     <nav className="navbar">
       <div className="nav-logo">
         <span className="logo-mark">◎</span>
         <span>TagMi</span>
       </div>
-      <ul className="nav-links">
-        <li><a href="#home">Home</a></li>
-        <li><a href="#about">About Ethio</a></li>
-        <li><a href="#app">The App</a></li>
-        <li><a href="#investor-doc">Investor Doc</a></li>
-        <li><a href="#tokencard">Tokencard</a></li>
+      <button className="nav-hamburger" onClick={() => setMenuOpen(o => !o)} aria-label="Toggle menu">
+        <span /><span /><span />
+      </button>
+      <ul className={`nav-links${menuOpen ? ' open' : ''}`}>
+        <li><a href="#home" onClick={close}>Home</a></li>
+        <li><a href="#about" onClick={close}>About Ethio</a></li>
+        <li><a href="#app" onClick={close}>The App</a></li>
+        <li><a href="#investor-doc" onClick={close}>Investor Doc</a></li>
+        <li><a href="#tokencard" onClick={close}>Tokencard</a></li>
       </ul>
-      <a href={GET_STARTED_URL} target="_blank" rel="noopener noreferrer" className="btn-nav">Get Started</a>
+      <a href={GET_STARTED_URL} target="_blank" rel="noopener noreferrer" className="btn-nav nav-cta">Get Started</a>
     </nav>
   )
 }
@@ -110,7 +115,7 @@ function Hero() {
 
 function ValueProp() {
   return (
-    <section className="value-prop">
+    <section className="value-prop" id="about">
       <span className="why-badge">WHY TAGMI</span>
       <h2 className="value-heading">
         Creators are the new digital economy. TagMi is
@@ -128,14 +133,14 @@ const ALLOC_TABS = [
 
 function Calculator() {
   const [tabIdx, setTabIdx] = useState(0)
-  const [pts, setPts] = useState(1000)
+  const [pts, setPts] = useState(1)
 
   const tab = ALLOC_TABS[tabIdx]
-  const investedUSD  = pts * 10
+  const investedUSD  = pts * 30
   const projectedUSD = pts * 67.5
   const equityPct    = (pts / 1000).toFixed(1)
 
-  const clamp = v => Math.max(500, Math.min(10000, v))
+  const clamp = v => Math.max(1, Math.min(10000, v))
 
   return (
     <section className="calc-section">
@@ -170,7 +175,7 @@ function Calculator() {
 
             <div className="alloc-tbl-head">
               <span>CATEGORY</span>
-              <span>POINTS</span>
+              <span>UNITS</span>
               <span>% EQUITY</span>
             </div>
             <div className="alloc-tbl-row">
@@ -188,9 +193,9 @@ function Calculator() {
               <span className="cc-title">CALCULATE YOUR STAKE</span>
             </div>
 
-            <p className="cc-pts-label">Points</p>
+            <p className="cc-pts-label">Units</p>
             <div className="cc-pts-row">
-              <button className="cc-dec" onClick={() => setPts(p => clamp(p - 100))}>—</button>
+              <button className="cc-dec" onClick={() => setPts(p => clamp(p - 1))}>—</button>
               <input
                 type="number"
                 className="cc-pts-input"
@@ -201,13 +206,13 @@ function Calculator() {
 
             <div className="cc-slider-wrap">
               <input
-                type="range" min={500} max={10000} step={100}
+                type="range" min={1} max={10000} step={1}
                 value={pts}
                 onChange={e => setPts(Number(e.target.value))}
                 className="cc-slider"
               />
               <div className="cc-slider-labels">
-                <span>500</span>
+                <span>1</span>
                 <span>10,000 max</span>
               </div>
             </div>
@@ -229,13 +234,13 @@ function Calculator() {
             </div>
 
             <p className="cc-cta-text">
-              Buy <strong>{pts.toLocaleString()} Points</strong> → Own <strong>{equityPct}% Equity</strong> in TagMi,<br />
+              Buy <strong>{pts.toLocaleString()} Units</strong> → Own <strong>{equityPct}% Equity</strong> in TagMi,<br />
               Invest Early, Grow With Us.
             </p>
             <p className="cc-footnote">
-              Modelled on the Investor Information Document ($10 / point — $67.50 projected per share unit over 3 months)
+              Modelled on the Investor Information Document ($30 / unit — $67.50 projected per share unit over 3 months)
             </p>
-            <button className="cc-refresh" onClick={() => setPts(1000)} aria-label="Reset">↺</button>
+            <button className="cc-refresh" onClick={() => setPts(1)} aria-label="Reset">↺</button>
           </div>
         </div>
       </div>
@@ -435,7 +440,7 @@ function InvestorDoc() {
             </div>
             <div className="doc-data-row">
               <span className="doc-data-key">Price per Point</span>
-              <span className="doc-data-val bold">$10</span>
+              <span className="doc-data-val bold">$30</span>
             </div>
             <div className="doc-data-row">
               <span className="doc-data-key">Total Raise Target</span>
@@ -537,7 +542,7 @@ function USDTSection() {
   }
 
   return (
-    <section className="usdt-section">
+    <section className="usdt-section" id="tokencard">
       <div className="calc-section-label dark-label">
         <span className="sec-num dark-num">06</span>
         <span className="sec-rule dark-rule" />

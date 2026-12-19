@@ -96,6 +96,20 @@ function wrap(run) {
   }
 }
 
+// The database refuses a login past its connection limit. When several servers start at once,
+// waiting a moment for one to free up beats failing the request.
+async function withRetry(open) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await open()
+    } catch (error) {
+      const full = error.code === '53300' || error.code === '53400'
+      if (!full || attempt === 12) throw error
+      await new Promise(resolve => setTimeout(resolve, Math.min(800, 100 * 2 ** attempt) * (0.5 + Math.random())))
+    }
+  }
+}
+
 async function connectPostgres(url) {
   const { default: pg } = await import('pg')
   pg.types.setTypeParser(pg.types.builtins.INT8, Number)
@@ -104,19 +118,31 @@ async function connectPostgres(url) {
   const pool = new pg.Pool({
     connectionString: url.replace(/[?&]sslmode=[^&]*/, ''),
     ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
-    max: 3,
-    idleTimeoutMillis: 10_000,
+    // Vercel may run many copies at once and the database allows few connections, so each copy
+    // keeps one and queues its own requests behind it.
+    max: Number(process.env.DATABASE_POOL_MAX) || (process.env.VERCEL ? 1 : 5),
+    // Hand a connection back quickly so another copy can use it.
+    idleTimeoutMillis: process.env.VERCEL ? 1_000 : 10_000,
   })
+  const connect = () => withRetry(() => pool.connect())
   if (process.env.VERCEL) {
     // Closes idle connections before Vercel suspends the function, so they don't pile up on the database.
     const { attachDatabasePool } = await import('@vercel/functions')
     attachDatabasePool(pool)
   }
+  const withClient = async fn => {
+    const client = await connect()
+    try {
+      return await fn(client)
+    } finally {
+      client.release()
+    }
+  }
   return {
-    ...wrap((sql, params) => pool.query(sql, params)),
-    exec: sql => pool.query(sql),
+    ...wrap((sql, params) => withClient(client => client.query(sql, params))),
+    exec: sql => withClient(client => client.query(sql)),
     async transaction(fn) {
-      const client = await pool.connect()
+      const client = await connect()
       try {
         await client.query('BEGIN')
         const result = await fn(wrap((sql, params) => client.query(sql, params)))

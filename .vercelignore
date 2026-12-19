@@ -1,0 +1,7 @@
+# Never upload local secrets, data or archives
+.env*
+!.env.example
+data
+dist
+node_modules
+*.rar

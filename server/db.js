@@ -1,0 +1,161 @@
+import { randomBytes } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+
+// 32 characters, leaving out 0, 1, I and O, which are easily confused when read aloud or copied.
+const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+export const newReferralCode = () => Array.from(randomBytes(8), byte => CODE_ALPHABET[byte % 32]).join('')
+
+// Every timestamp is milliseconds since 1970 in a BIGINT, read back as a JavaScript number.
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS users (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    referral_code TEXT NOT NULL UNIQUE,
+    referred_by BIGINT REFERENCES users(id),
+    created_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS users_by_referrer ON users(referred_by);
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    expires_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id);
+
+  CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    expires_at BIGINT NOT NULL
+  );
+
+  -- pending: awaiting payment    paid: certificate issued
+  -- review:  money received but shares could not be allotted; needs a person
+  -- expired: never paid          failed: checkout could not be opened
+  CREATE TABLE IF NOT EXISTS orders (
+    tx_ref TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    holder_name TEXT NOT NULL,
+    units INTEGER NOT NULL CHECK (units > 0),
+    price_usd_cents INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    status TEXT NOT NULL CHECK (status IN ('pending','paid','review','expired','failed')),
+    review_reason TEXT,
+    payment_link TEXT,
+    flw_transaction_id TEXT UNIQUE,
+    held_until BIGINT NOT NULL,
+    created_at BIGINT NOT NULL,
+    settled_at BIGINT
+  );
+  CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS orders_by_status ON orders(status, created_at);
+
+  CREATE TABLE IF NOT EXISTS certificates (
+    number INTEGER PRIMARY KEY,
+    tx_ref TEXT NOT NULL UNIQUE REFERENCES orders(tx_ref),
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    holder_name TEXT NOT NULL,
+    units INTEGER NOT NULL,
+    is_test BOOLEAN NOT NULL,
+    issued_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS certificates_by_user ON certificates(user_id);
+
+  -- due: owed to the referrer    paid: sent to them    void: the purchase was refunded or reversed
+  CREATE TABLE IF NOT EXISTS commissions (
+    tx_ref TEXT PRIMARY KEY REFERENCES orders(tx_ref),
+    referrer_id BIGINT NOT NULL REFERENCES users(id),
+    currency TEXT NOT NULL,
+    amount_minor BIGINT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('due','paid','void')),
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS commissions_by_referrer ON commissions(referrer_id, created_at);
+
+  -- Shared by every server instance, so limits hold however many are running.
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    hits INTEGER NOT NULL,
+    reset_at BIGINT NOT NULL
+  );
+`
+
+/** The same small interface over a node-postgres client and over PGlite. */
+function wrap(run) {
+  return {
+    query: async (sql, params) => (await run(sql, params)).rows,
+    one: async (sql, params) => (await run(sql, params)).rows[0],
+    run: async (sql, params) => {
+      const result = await run(sql, params)
+      return result.rowCount ?? result.affectedRows ?? 0
+    },
+  }
+}
+
+async function connectPostgres(url) {
+  const { default: pg } = await import('pg')
+  pg.types.setTypeParser(pg.types.builtins.INT8, Number)
+  pg.types.setTypeParser(pg.types.builtins.NUMERIC, Number)
+  // DigitalOcean's certificate isn't in Node's trust store. The connection is still encrypted.
+  const pool = new pg.Pool({
+    connectionString: url.replace(/[?&]sslmode=[^&]*/, ''),
+    ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
+    max: 3,
+    idleTimeoutMillis: 10_000,
+  })
+  if (process.env.VERCEL) {
+    // Closes idle connections before Vercel suspends the function, so they don't pile up on the database.
+    const { attachDatabasePool } = await import('@vercel/functions')
+    attachDatabasePool(pool)
+  }
+  return {
+    ...wrap((sql, params) => pool.query(sql, params)),
+    exec: sql => pool.query(sql),
+    async transaction(fn) {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        const result = await fn(wrap((sql, params) => client.query(sql, params)))
+        await client.query('COMMIT')
+        return result
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {})
+        throw error
+      } finally {
+        client.release()
+      }
+    },
+    close: () => pool.end(),
+  }
+}
+
+/** An embedded PostgreSQL for development and tests: a folder on disk, or memory when path is empty. */
+async function connectPglite(path) {
+  const { PGlite, types } = await import('@electric-sql/pglite')
+  if (path) mkdirSync(path, { recursive: true })
+  const db = new PGlite(path || undefined, { parsers: { [types.INT8]: Number, [types.NUMERIC]: Number } })
+  return {
+    ...wrap((sql, params) => db.query(sql, params)),
+    exec: sql => db.exec(sql),
+    transaction: fn => db.transaction(tx => fn(wrap((sql, params) => tx.query(sql, params)))),
+    close: () => db.close(),
+  }
+}
+
+export async function openDatabase(location) {
+  return /^postgres(ql)?:\/\//.test(location) ? connectPostgres(location) : connectPglite(location)
+}
+
+export async function migrate(db) {
+  await db.exec(SCHEMA)
+}
+
+/**
+ * Serialises everything that hands out units or certificate numbers, across every server instance.
+ * Call first thing inside a transaction; the lock is released when it ends.
+ */
+export const lockStock = tx => tx.query('SELECT pg_advisory_xact_lock(7319)')

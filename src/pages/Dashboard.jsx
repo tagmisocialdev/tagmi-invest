@@ -1,0 +1,168 @@
+import { Link } from 'react-router-dom'
+import { formatEquity, formatMoney, formatUnits } from '../../shared/offering.js'
+import { Notice } from '../components/Portal.jsx'
+import { api } from '../lib/api.js'
+import { formatDate } from '../lib/date.js'
+import { openCheckout, useAction, useApi, useAuth } from '../lib/hooks.js'
+
+const STATUS = {
+  pending: ['◷', 'Awaiting payment'],
+  paid: ['✓', 'Paid'],
+  review: ['!', 'Under review'],
+  expired: ['–', 'Expired'],
+  failed: ['✕', 'Not started'],
+}
+
+const orderTotal = order => formatMoney(order.amountMinor, order.currency)
+
+function usePayment(order, reload) {
+  const resume = useAction(async () => openCheckout((await api.post(`/orders/${order.txRef}/resume`)).link))
+  const check = useAction(async () => {
+    const result = await api.post(`/orders/${order.txRef}/check`)
+    await reload()
+    if (result.order.status === 'pending') throw new Error('No payment received yet. Bank transfers can take a while.')
+  })
+  return { resume, check, error: resume.error ?? check.error }
+}
+
+/** The most recent unfinished order, given the prominence a half-done purchase deserves. */
+function UnfinishedOrder({ order, reload }) {
+  const { resume, check, error } = usePayment(order, reload)
+  return (
+    <section className="p-card p-unfinished">
+      <div>
+        <h2>Finish buying {formatUnits(order.units)}</h2>
+        <p className="p-muted">{orderTotal(order)} · started {formatDate(order.createdAt)}</p>
+      </div>
+      <div className="p-unfinished-actions">
+        <button className="btn-ghost" onClick={check.run} disabled={check.busy}>{check.busy ? 'Checking…' : 'I have already paid'}</button>
+        <button className="btn-primary" onClick={resume.run} disabled={resume.busy}>{resume.busy ? 'Opening…' : `Pay ${orderTotal(order)}`}</button>
+      </div>
+      {error && <Notice>{error.message}</Notice>}
+    </section>
+  )
+}
+
+function OrderActions({ order, reload }) {
+  const { resume, check, error } = usePayment(order, reload)
+  if (order.certificateNumber) return <a href={`/api/certificates/${order.certificateNumber}.pdf`}>Certificate No. {order.certificateNumber}</a>
+  if (order.status === 'review') return <code>{order.txRef}</code>
+  if (order.status !== 'pending') return <Link to={`/invest?units=${order.units}&currency=${order.currency}`}>Buy again</Link>
+  return (
+    <>
+      <button onClick={resume.run} disabled={resume.busy}>Pay now</button>
+      <button onClick={check.run} disabled={check.busy}>{check.busy ? 'Checking…' : 'I have paid'}</button>
+      {error && <small className="bad" role="alert">{error.message}</small>}
+    </>
+  )
+}
+
+function OrderTable({ orders, reload }) {
+  return (
+    <div className="p-card p-table-card">
+      <table className="p-table">
+        <thead><tr><th>Date</th><th className="num">Units</th><th className="num">Amount</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          {orders.map(order => {
+            const [icon, label] = STATUS[order.status]
+            return (
+              <tr key={order.txRef}>
+                <td data-label="Date">{formatDate(order.createdAt)}</td>
+                <td data-label="Units" className="num">{formatUnits(order.units, false)}</td>
+                <td data-label="Amount" className="num">{orderTotal(order)}</td>
+                <td data-label="Status"><span className={`p-status ${order.status}`}><span aria-hidden="true">{icon}</span> {label}</span></td>
+                <td className="p-actions"><OrderActions order={order} reload={reload} /></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Certificate({ certificate: { number, holderName, units, issuedAt, isTest } }) {
+  return (
+    <article className="p-card p-cert">
+      <a href={`/api/certificates/${number}.png`} target="_blank" rel="noopener noreferrer">
+        <img className="p-cert-image" src={`/api/certificates/${number}.png`} alt={`Share certificate No. ${number}, open full size`} width="1440" height="876" />
+      </a>
+      <div className="p-cert-row">
+        <div>
+          <h3>Certificate No. {number}{isTest && ' (test)'}</h3>
+          <p className="p-muted small">{holderName} · {formatUnits(units, false)} {units === 1 ? 'share' : 'shares'} · {formatDate(issuedAt)}</p>
+        </div>
+        <a className="btn-ghost" href={`/api/certificates/${number}.pdf`}>Download PDF</a>
+      </div>
+    </article>
+  )
+}
+
+function Welcome() {
+  return (
+    <section className="p-card p-welcome">
+      <h2>Buy your first units</h2>
+      <p className="p-muted">Choose an amount, pay online, and your share certificate appears here once the payment is confirmed.</p>
+      <Link to="/invest" className="btn-primary lg">Buy units</Link>
+    </section>
+  )
+}
+
+export default function Dashboard() {
+  const { user } = useAuth()
+  const { data, error, reload } = useApi('/dashboard')
+
+  if (!data) {
+    if (!error) return <p className="p-muted">Loading…</p>
+    return <div className="p-narrow"><Notice>{error.message}</Notice><button className="btn-ghost" onClick={reload}>Try again</button></div>
+  }
+
+  const { units, investedUsdCents, orders, certificates, supportEmail } = data
+  const unfinished = orders.find(order => order.status === 'pending')
+  const tiles = [
+    ['Units owned', formatUnits(units, false)],
+    ['Equity', formatEquity(units)],
+    ['Invested', formatMoney(investedUsdCents, 'USD')],
+    ['Certificates', certificates.length],
+  ]
+  return (
+    <>
+      <div className="p-title-row">
+        <div>
+          <h1>Your investment</h1>
+          <p className="p-muted">{user.name}</p>
+        </div>
+        {units > 0 && <Link to="/invest" className="btn-primary">Buy more units</Link>}
+      </div>
+      {error && <Notice>{error.message}</Notice>}
+      {orders.some(order => order.status === 'review') && (
+        <Notice tone="info">
+          We received a payment that needs a manual check. Please do not pay again.
+          {supportEmail && <> Contact <a href={`mailto:${supportEmail}`}>{supportEmail}</a> with the reference shown below.</>}
+        </Notice>
+      )}
+
+      {unfinished && <UnfinishedOrder key={unfinished.txRef} order={unfinished} reload={reload} />}
+      {!orders.length && <Welcome />}
+
+      {units > 0 && (
+        <>
+          <dl className="p-tiles">
+            {tiles.map(([label, value]) => <div className="p-card" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          <section>
+            <h2>Share certificates</h2>
+            <div className="p-certs">{certificates.map(certificate => <Certificate key={certificate.number} certificate={certificate} />)}</div>
+          </section>
+        </>
+      )}
+
+      {orders.length > 0 && (
+        <section>
+          <h2>Payments</h2>
+          <OrderTable orders={orders} reload={reload} />
+        </section>
+      )}
+    </>
+  )
+}

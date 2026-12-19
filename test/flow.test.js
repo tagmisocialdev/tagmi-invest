@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, mock, test } from 'node:test'
+import { createApp } from '../server/app.js'
+import { loadConfig } from '../server/config.js'
+import { migrate, openDatabase } from '../server/db.js'
+import { createFakeFlutterwave } from './fake-flutterwave.js'
+
+const HASH = 'webhook-secret'
+const fake = createFakeFlutterwave()
+let fakeUrl
+let db
+let orders
+let server
+let base
+
+const listen = target => new Promise(resolve => {
+  const instance = target.listen(0, '127.0.0.1', () => resolve(instance))
+})
+
+async function start(overrides = {}) {
+  server?.close()
+  // TEST_DATABASE_URL runs the suite on a real PostgreSQL server. Its tables are emptied first.
+  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits RESTART IDENTITY CASCADE')
+  const config = loadConfig({
+    FLW_SECRET_KEY: 'key', FLW_WEBHOOK_HASH: HASH, FLW_BASE_URL: fakeUrl, USD_NGN_RATE: '1500', FIRST_CERTIFICATE_NUMBER: '15', ...overrides,
+  })
+  const created = createApp({ config, db })
+  orders = created.orders
+  server = await listen(created.app)
+  base = `http://127.0.0.1:${server.address().port}/api`
+}
+
+before(async () => {
+  db = await openDatabase(process.env.TEST_DATABASE_URL ?? '')
+  await migrate(db)
+  console.error = () => {}
+  console.log = () => {}
+  await listen(fake.server)
+  fakeUrl = `http://127.0.0.1:${fake.server.address().port}`
+})
+beforeEach(() => {
+  // Fixed so these tests don't depend on the price schedule.
+  mock.timers.reset()
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T22:50:00Z') })
+  return start()
+})
+after(async () => { server.close(); fake.server.close(); await db.close() })
+
+function client() {
+  let cookie = ''
+  return async (method, path, body, headers = {}) => {
+    const response = await fetch(base + path, {
+      method, headers: { 'Content-Type': 'application/json', cookie, ...headers }, body: body && JSON.stringify(body),
+    })
+    const set = response.headers.getSetCookie()[0]
+    if (set) cookie = set.split(';')[0]
+    const json = /json/.test(response.headers.get('content-type'))
+    return { status: response.status, body: json ? await response.json() : Buffer.from(await response.arrayBuffer()) }
+  }
+}
+
+let people = 0
+async function investor(name = 'Ada Obi', referralCode) {
+  const call = client()
+  const email = `person${people++}@example.com`
+  assert.equal((await call('POST', '/register', { name, email, password: 'long-enough-pw', referralCode })).status, 201)
+  call.email = email
+  return call
+}
+
+const order = (units, extra = {}) => ({
+  units, currency: 'USD', holderName: 'Ada Obi', accepted: true, expectedAmountMinor: units * 500, ...extra,
+})
+async function buy(call, units, extra) {
+  const { status, body } = await call('POST', '/orders', order(units, extra))
+  assert.equal(status, 201, body.error)
+  return body.txRef
+}
+const webhook = (data, hash = HASH) => client()('POST', '/webhooks/flutterwave', { event: 'charge.completed', data }, { 'verif-hash': hash })
+
+test('a verified payment issues one certificate, however often it is reported', async () => {
+  const ada = await investor()
+  const txRef = await buy(ada, 10)
+  assert.equal((await ada('POST', `/orders/${txRef}/check`)).body.order.status, 'pending')
+
+  const payment = fake.pay(txRef)
+  const results = await Promise.all([
+    webhook(payment), webhook(payment), ada('POST', `/orders/${txRef}/check`, { transactionId: payment.id }),
+  ])
+  assert.deepEqual(results.map(r => r.status), [200, 200, 200])
+
+  const { body } = await ada('GET', '/dashboard')
+  assert.equal(body.units, 10)
+  assert.equal(body.investedUsdCents, 5_000)
+  assert.deepEqual(body.certificates.map(c => [c.number, c.holderName, c.units]), [[15, 'Ada Obi', 10]])
+  assert.equal((await ada('GET', '/certificates/15.pdf')).body.subarray(0, 5).toString(), '%PDF-')
+  assert.equal((await ada('GET', '/certificates/15.png')).body.subarray(1, 4).toString(), 'PNG')
+})
+
+test('certificates and orders are private to their owner', async () => {
+  const ada = await investor()
+  const txRef = await buy(ada, 1)
+  await webhook(fake.pay(txRef))
+  const eve = await investor('Eve')
+  assert.equal((await eve('GET', '/certificates/15.pdf')).status, 404)
+  assert.equal((await eve('POST', `/orders/${txRef}/check`)).status, 404)
+  assert.equal((await client()('GET', '/certificates/15.pdf')).status, 401)
+})
+
+test('forged webhooks are rejected, and a genuine one cannot claim an unpaid order', async () => {
+  const ada = await investor()
+  const txRef = await buy(ada, 5)
+  const claim = { id: 999999, tx_ref: txRef, status: 'successful', amount: 25, currency: 'USD' }
+  assert.equal((await webhook(claim, 'wrong')).status, 401)
+  assert.equal((await webhook(claim)).status, 200)
+  assert.equal((await ada('GET', '/dashboard')).body.units, 0)
+})
+
+test("another order's payment cannot be reused", async () => {
+  const ada = await investor()
+  const cheap = await buy(ada, 1)
+  const payment = fake.pay(cheap)
+  const big = await buy(ada, 1000)
+  assert.equal((await ada('POST', `/orders/${big}/check`, { transactionId: payment.id })).status, 400)
+  assert.equal((await ada('GET', '/dashboard')).body.units, 0)
+})
+
+test('underpayment and wrong currency go to review without a certificate', async () => {
+  for (const overrides of [{ amount: 49.99 }, { currency: 'NGN' }]) {
+    const ada = await investor()
+    const txRef = await buy(ada, 10)
+    await webhook(fake.pay(txRef, overrides))
+    const { body } = await ada('GET', '/dashboard')
+    assert.equal(body.orders[0].status, 'review')
+    assert.equal(body.certificates.length, 0)
+  }
+})
+
+test('a failed attempt does not close the order', async () => {
+  const ada = await investor()
+  const txRef = await buy(ada, 2)
+  await webhook(fake.pay(txRef, { status: 'failed' }))
+  assert.equal((await ada('GET', '/dashboard')).body.orders[0].status, 'pending')
+  await webhook(fake.pay(txRef))
+  assert.equal((await ada('GET', '/dashboard')).body.units, 2)
+})
+
+test('the round cannot be oversold, and a late payment is flagged for a refund', async () => {
+  await start({ UNITS_SOLD_OFFLINE: '14990' })
+  const ada = await investor()
+  const bola = await investor('Bola')
+  const late = await buy(ada, 10)
+  const blocked = await bola('POST', '/orders', order(1))
+  assert.equal(blocked.status, 409)
+
+  await db.run('UPDATE orders SET held_until = 0')
+  const quick = await buy(bola, 10)
+  await webhook(fake.pay(quick))
+  await webhook(fake.pay(late))
+  assert.equal((await bola('GET', '/dashboard')).body.units, 10)
+  assert.equal((await ada('GET', '/dashboard')).body.orders[0].status, 'review')
+  assert.equal((await client()('GET', '/offering')).body.unitsAvailable, 0)
+})
+
+test('an unpaid order can only be resumed while units remain', async () => {
+  await start({ UNITS_SOLD_OFFLINE: '14990' })
+  const ada = await investor()
+  const first = await buy(ada, 10)
+  assert.equal((await ada('POST', `/orders/${first}/resume`)).status, 200)
+  await db.run('UPDATE orders SET held_until = 0')
+  const bola = await investor('Bola')
+  await buy(bola, 5)
+  assert.equal((await ada('POST', `/orders/${first}/resume`)).status, 409)
+})
+
+test('the server sets the price and validates the order', async () => {
+  const ada = await investor()
+  const bad = [
+    order(10, { expectedAmountMinor: 1 }), order(0), order(1.5), order('10'), order(10_001),
+    order(1, { currency: 'EUR' }), order(1, { currency: 'constructor' }), order(1, { accepted: false }), order(1, { holderName: '<>' }),
+  ]
+  for (const body of bad) assert.ok([400, 409].includes((await ada('POST', '/orders', body)).status), JSON.stringify(body))
+  const txRef = await buy(ada, 2, { currency: 'NGN', expectedAmountMinor: 1_500_000 })
+  assert.equal(fake.pay(txRef).amount, 15_000)
+})
+
+test('reconciliation finds payments with no webhook and expires old orders', async () => {
+  const ada = await investor()
+  const paid = await buy(ada, 3)
+  const abandoned = await buy(ada, 4)
+  fake.pay(paid)
+  await db.run('UPDATE orders SET created_at = 0')
+  await orders.reconcile()
+  const { body } = await ada('GET', '/dashboard')
+  const status = Object.fromEntries(body.orders.map(o => [o.txRef, o.status]))
+  assert.equal(status[paid], 'paid')
+  assert.equal(status[abandoned], 'expired')
+})
+
+test('log in, log out, reset password and cross-site protection', async () => {
+  const ada = await investor()
+  let link
+  console.log = text => { link = /reset-password#(\S+)/.exec(text)?.[1] ?? link }
+  assert.equal((await ada('POST', '/forgot-password', { email: ada.email })).status, 200)
+  assert.equal((await ada('POST', '/forgot-password', { email: 'nobody@example.com' })).status, 200)
+  console.log = () => {}
+  const reset = { token: link, password: 'a-brand-new-password' }
+  assert.equal((await ada('POST', '/reset-password', reset)).status, 200)
+  assert.equal((await ada('POST', '/reset-password', reset)).status, 400)
+  assert.equal((await ada('GET', '/dashboard')).status, 401)
+  assert.equal((await ada('POST', '/login', { email: ada.email, password: 'long-enough-pw' })).status, 401)
+  assert.equal((await ada('POST', '/login', { email: ada.email, password: reset.password })).status, 200)
+  assert.equal((await ada('POST', '/orders', order(1), { origin: 'https://evil.example' })).status, 403)
+  await ada('POST', '/logout')
+  assert.equal((await ada('GET', '/dashboard')).status, 401)
+})
+
+test('a direct referrer earns 18% of each verified purchase, and nobody above them earns', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const referrals = async call => (await call('GET', '/referrals')).body
+  const ada = await investor()
+  const bola = await investor('Bola', (await referrals(ada)).code.toLowerCase())
+  const chi = await investor('Chi', (await referrals(bola)).code)
+
+  const first = await buy(bola, 20)
+  assert.deepEqual((await referrals(ada)).commissions, [])
+  const payment = fake.pay(first)
+  await Promise.all([webhook(payment), webhook(payment)])
+  await webhook(fake.pay(await buy(bola, 2, { currency: 'NGN', expectedAmountMinor: 1_500_000 })))
+  await webhook(fake.pay(await buy(chi, 1)))
+  await webhook(fake.pay(await buy(chi, 10), { amount: 1 }))
+  await webhook(fake.pay(await buy(ada, 5)))
+
+  const top = await referrals(ada)
+  assert.equal(top.invited, 1)
+  assert.deepEqual(top.totals.due, { USD: 1_800, NGN: 270_000 })
+  assert.equal(JSON.stringify(top).includes('Bola'), false)
+  assert.deepEqual((await referrals(bola)).totals.due, { USD: 90 })
+
+  await db.run("UPDATE commissions SET status = 'void' WHERE tx_ref = $1", [first])
+  assert.deepEqual((await referrals(ada)).totals.due, { NGN: 270_000 })
+  const unknown = { name: 'Dan', email: 'dan@example.com', password: 'long-enough-pw', referralCode: 'NOPE' }
+  assert.equal((await client()('POST', '/register', unknown)).status, 400)
+})
+
+test('nothing is tracked while the referral programme is off', async () => {
+  const ada = await investor()
+  assert.equal((await ada('GET', '/referrals')).status, 404)
+  const { referral_code: code } = await db.one('SELECT referral_code FROM users')
+  const bola = await investor('Bola', code)
+  await webhook(fake.pay(await buy(bola, 2)))
+  assert.equal((await db.one('SELECT COUNT(*) AS n FROM commissions')).n, 0)
+  assert.equal((await db.one('SELECT COUNT(referred_by) AS n FROM users')).n, 0)
+})
+
+test('the price changes while the server runs, and an order already opened keeps its price', async () => {
+  const ada = await investor()
+  const before = await buy(ada, 10)
+  mock.timers.setTime(Date.parse('2026-12-31T23:00:00Z'))
+  assert.equal((await ada('GET', '/offering')).body.priceUsdCents, 3_000)
+  assert.equal((await ada('POST', '/orders', order(10))).status, 409)
+  await webhook(fake.pay(before))
+  await webhook(fake.pay(await buy(ada, 10, { expectedAmountMinor: 30_000 })))
+  assert.equal((await ada('GET', '/dashboard')).body.investedUsdCents, 35_000)
+})
+
+test('the scheduled payment check needs the cron secret', async () => {
+  await start({ CRON_SECRET: 'cron-secret' })
+  const ada = await investor()
+  const txRef = await buy(ada, 3)
+  fake.pay(txRef)
+  await db.run('UPDATE orders SET created_at = created_at - 600000')
+  const anyone = client()
+  assert.equal((await anyone('GET', '/cron/reconcile')).status, 401)
+  assert.equal((await anyone('GET', '/cron/reconcile', undefined, { authorization: 'Bearer wrong' })).status, 401)
+  assert.equal((await anyone('GET', '/cron/reconcile', undefined, { authorization: 'Bearer cron-secret' })).status, 200)
+  assert.equal((await ada('GET', '/dashboard')).body.units, 3)
+})
+
+test('production refuses to start half-configured', () => {
+  assert.throws(() => loadConfig({ NODE_ENV: 'production' }), /FLW_SECRET_KEY[\s\S]*FIRST_CERTIFICATE_NUMBER/)
+})

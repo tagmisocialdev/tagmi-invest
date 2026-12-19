@@ -1,16 +1,82 @@
-# React + Vite
+# TagMi investor site
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Landing page, investor accounts, Flutterwave payments and automatic share certificates.
 
-Currently, two official plugins are available:
+- `src/`: React front end (Vite). Landing sections are in `src/components/landing/`, pages in `src/pages/`
+- `server/`: Express API with a PostgreSQL database
+- `api/index.js`: the same API as a Vercel function
+- `server/certificate/template.js`: the certificate artwork
+- `shared/offering.js`: unit price, units on sale, projection and referral rate, used by both sides
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Needs Node 22.13 or newer. Development and the tests use an embedded PostgreSQL (PGlite), so no database server is needed.
 
-## React Compiler
+## Run it
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Try the whole flow without a Flutterwave account, using a fake checkout page:
 
-## Expanding the ESLint configuration
+```bash
+npm install
+npm run dev:demo
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+With Flutterwave test keys, copy `.env.example` to `.env`, fill in the Flutterwave values and run `npm run dev`.
+
+`npm test` runs the automated tests.
+
+## Go live on Vercel
+
+1. Create the tables once: put the database's `DATABASE_URL` in `.env` (or the environment) and run `npm run db:migrate`.
+   Run it again after any update that adds tables. It never deletes data.
+2. In Vercel, set every value from `.env.example` for each environment (Preview for UAT, Production for live).
+   `DATABASE_URL` and `CRON_SECRET` are required there, and the server refuses to start if a required value is missing.
+3. In Flutterwave, set the webhook URL to `https://YOUR-DOMAIN/api/webhooks/flutterwave` and the secret hash to `FLW_WEBHOOK_HASH`.
+4. Deploy. `vercel.json` serves the site from `dist/`, runs `/api` as one function in San Francisco (next to the
+   DigitalOcean database) and checks unconfirmed payments once a day. On a Vercel Pro plan, change the cron schedule
+   in `vercel.json` to `*/5 * * * *`; the Hobby plan only allows daily jobs.
+
+Start live with an empty database, because test purchases use up units and certificate numbers.
+Back up the database: it is the shareholder register. DigitalOcean takes daily backups of managed databases.
+
+To run on an ordinary server instead, `npm run build` then `npm start` serves the site and API from one process.
+
+## How a payment becomes a certificate
+
+1. The server prices the order and holds the units for 30 minutes.
+2. The investor pays on Flutterwave.
+3. On the redirect, the webhook, or a check every 5 minutes, the server asks Flutterwave's API whether the payment succeeded and compares reference, currency and amount.
+4. The order is marked paid and the next certificate number is issued in one database transaction, so a payment can never issue two.
+
+If the money arrives but the shares can't be issued (underpaid, wrong currency, or sold out), the order goes to review.
+
+```bash
+npm run -s shareholders > shareholders.csv
+npm run -s shareholders -- --review
+```
+
+These commands use `DATABASE_URL` from `.env`. For UAT, the connection string is in `.env.uat.local` (not in git):
+`node --env-file=.env.uat.local server/register.js`.
+
+The first command exports the register. The second lists payments that need a refund or a manual fix.
+
+## Changing the unit price
+
+The price is $5 until the end of 31 December 2026 (Lagos time), then $30. The switch is automatic.
+To change it, edit `PRICES` in `shared/offering.js`, run `npm run build` and restart the server.
+Unpaid orders keep the price they were created at until they expire after 72 hours.
+
+## Referral programme
+
+Off unless `REFERRALS_ENABLED=true`. Commissions on share sales may need regulatory approval, so get that first.
+While it is off, sign-ups are not linked to a referrer and nothing is earned.
+
+Every account has a link like `https://YOUR-DOMAIN/?ref=CODE`. Anyone who signs up with it is that person's direct
+referral, and each purchase they complete earns the referrer 18% in the currency paid. There is no second level.
+
+The site records what is owed but does not send money. Pay referrers yourself, then mark each commission.
+Refunds are not detected automatically, so void the commission when you refund a purchase:
+
+```bash
+npm run -s commissions > commissions.csv
+npm run -s commissions -- --paid REFERENCE
+npm run -s commissions -- --void REFERENCE
+```

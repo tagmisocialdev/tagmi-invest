@@ -4,24 +4,50 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n web,api \"vite\" \"npm run dev:api\"",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:api": "PORT=8787 node --env-file-if-exists=.env --watch server/index.js",
+    "dev:demo": "concurrently -k -n web,api,flutterwave \"vite\" \"npm run dev:demo:api\" \"node test/fake-flutterwave.js\"",
+    "dev:demo:api": "PORT=8787 DATABASE_URL=data/demo REFERRALS_ENABLED=true USD_NGN_RATE=1500 FLW_SECRET_KEY=demo FLW_WEBHOOK_HASH=demo-hash FLW_BASE_URL=http://localhost:8788 node server/index.js",
+    "start": "NODE_ENV=production node --env-file-if-exists=.env server/index.js",
+    "test": "node --test test/*.test.js",
+    "shareholders": "node --env-file-if-exists=.env server/register.js",
+    "commissions": "node --env-file-if-exists=.env server/commissions.js",
+    "db:migrate": "node --env-file-if-exists=.env server/migrate.js"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@expo-google-fonts/arimo": "^0.4.3",
+    "@expo-google-fonts/manrope": "^0.4.3",
+    "@expo-google-fonts/newsreader": "^0.4.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "@vercel/functions": "^4.0.5",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "nodemailer": "^10.6.7",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "^19.2.6",
-    "react-dom": "^19.2.6"
+    "react-dom": "^19.2.6",
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "concurrently": "^10.1.0",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
     "vite": "^8.0.12"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

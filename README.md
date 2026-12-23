@@ -60,7 +60,7 @@ The first command exports the register. The second lists payments that need a re
 
 ## Changing the unit price
 
-The price is $5 until the end of 31 December 2026 (Lagos time), then $30. The switch is automatic.
+The price is $5 until the end of 31 December 2026 (Lagos time), then $10. The switch is automatic.
 To change it, edit `PRICES` in `shared/offering.js`, run `npm run build` and restart the server.
 Unpaid orders keep the price they were created at until they expire after 72 hours.
 
@@ -70,13 +70,22 @@ Off unless `REFERRALS_ENABLED=true`. Commissions on share sales may need regulat
 While it is off, sign-ups are not linked to a referrer and nothing is earned.
 
 Every account has a link like `https://YOUR-DOMAIN/?ref=CODE`. Anyone who signs up with it is that person's direct
-referral, and each purchase they complete earns the referrer 18% in the currency paid. There is no second level.
+referral, and each purchase they complete earns commission in the currency paid, over three levels:
 
-The site records what is owed but does not send money. Pay referrers yourself, then mark each commission.
-Refunds are not detected automatically, so void the commission when you refund a purchase:
+| Level | Who earns | Rate |
+| --- | --- | --- |
+| 1 | The person who referred the buyer | 10% |
+| 2 | The person who referred level 1 | 7% |
+| 3 | The person who referred level 2 | 3% |
+
+Nobody above level 3 earns. The rates are `REFERRAL_PERCENTS` in `shared/offering.js`. A change applies to
+purchases completed from then on; commissions already recorded keep their amounts.
+
+The site records what is owed but does not send money. Pay referrers yourself, then mark each commission by reference and level.
+Refunds are not detected automatically, so void the commissions when you refund a purchase. That cancels every level:
 
 ```bash
 npm run -s commissions > commissions.csv
-npm run -s commissions -- --paid REFERENCE
+npm run -s commissions -- --paid REFERENCE LEVEL
 npm run -s commissions -- --void REFERENCE
 ```

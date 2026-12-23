@@ -30,14 +30,14 @@ test('a budget buys the most units it can cover, in either currency', () => {
   }
 })
 
-test('commission matches the published examples', () => {
-  for (const [purchase, commission] of [[5_000, 900], [50_000, 9_000], [100_000, 18_000], [5, 0.9], [100, 18]]) {
-    assert.equal(commissionMinor(purchase * 100), commission * 100)
+test('commission is 10%, 7% and 3% by level', () => {
+  for (const [purchase, ...levels] of [[7_500, 750, 525, 225], [100_000, 10_000, 7_000, 3_000], [5, 0.5, 0.35, 0.15], [100, 10, 7, 3]]) {
+    assert.deepEqual([1, 2, 3].map(level => commissionMinor(purchase * 100, level)), levels.map(amount => Math.round(amount * 100)))
   }
 })
 
-test('the price returns to $30 at midnight in Lagos on 1 January 2027', () => {
+test('the price becomes $10 at midnight in Lagos on 1 January 2027', () => {
   assert.equal(priceAt(Date.parse('2026-12-31T22:59:59.999Z')), 500)
-  assert.equal(priceAt(Date.parse('2026-12-31T23:00:00.000Z')), 3_000)
-  assert.deepEqual([500, 3_000].map(projectedCents), [1_125, 6_750])
+  assert.equal(priceAt(Date.parse('2026-12-31T23:00:00.000Z')), 1_000)
+  assert.deepEqual([500, 1_000].map(projectedCents), [1_125, 2_250])
 })

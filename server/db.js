@@ -65,15 +65,30 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS certificates_by_user ON certificates(user_id);
 
   -- due: owed to the referrer    paid: sent to them    void: the purchase was refunded or reversed
+  -- level: 1 for the buyer's direct referrer, 2 for the person who referred them, and so on
   CREATE TABLE IF NOT EXISTS commissions (
-    tx_ref TEXT PRIMARY KEY REFERENCES orders(tx_ref),
+    tx_ref TEXT NOT NULL REFERENCES orders(tx_ref),
     referrer_id BIGINT NOT NULL REFERENCES users(id),
     currency TEXT NOT NULL,
     amount_minor BIGINT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('due','paid','void')),
     created_at BIGINT NOT NULL,
-    updated_at BIGINT NOT NULL
+    updated_at BIGINT NOT NULL,
+    level SMALLINT NOT NULL DEFAULT 1 CHECK (level > 0),
+    PRIMARY KEY (tx_ref, level)
   );
+  -- Upgrades a table made when only direct referrers earned. Its rows keep their amounts, as level 1.
+  DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'commissions' AND column_name = 'level'
+    ) THEN
+      ALTER TABLE commissions
+        ADD COLUMN level SMALLINT NOT NULL DEFAULT 1 CHECK (level > 0),
+        DROP CONSTRAINT commissions_pkey,
+        ADD PRIMARY KEY (tx_ref, level);
+    END IF;
+  END $$;
   CREATE INDEX IF NOT EXISTS commissions_by_referrer ON commissions(referrer_id, created_at);
 
   -- Shared by every server instance, so limits hold however many are running.

@@ -121,7 +121,11 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .p-share button { white-space: nowrap; }
 .p-tiles.three { grid-template-columns: repeat(3, 1fr); }
 .p-terms { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
-.p-examples .num { padding-right: 0; }
+.p-tiles .p-tile-note { font-size: 12px; font-weight: 400; letter-spacing: 0; color: #a3a3a3; margin-top: 6px; }
+.p-levels { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 24px 0; }
+.p-levels .p-card { display: grid; gap: 4px; padding: 18px 20px; font-size: 13px; line-height: 1.45; color: #a3a3a3; }
+.p-levels strong { font-size: 32px; line-height: 1.15; letter-spacing: -0.03em; color: var(--lime); }
+.p-examples .num:last-child { padding-right: 0; }
 .p-rules { display: grid; gap: 10px; padding-left: 40px; font-size: 14px; line-height: 1.55; color: #d4d4d4; margin-bottom: 12px; }
 
 @media (max-width: 768px) {
@@ -134,6 +138,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .p-invest { grid-template-columns: minmax(0, 1fr); }
   .p-tiles, .p-tiles.three { grid-template-columns: 1fr 1fr; }
   .p-tiles.three > :first-child { grid-column: 1 / -1; }
+  .p-levels { grid-template-columns: 1fr; gap: 10px; }
   .p-share { flex-wrap: wrap; }
   .p-share input { flex-basis: 100%; }
   .p-terms { grid-template-columns: minmax(0, 1fr); }

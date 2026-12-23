@@ -7,10 +7,11 @@ export const MAX_UNITS_PER_ORDER = 10_000
 // Price per unit in US cents, oldest first. Each price applies from its date until the next one.
 const PRICES = [
   { from: '2026-01-01T00:00:00+01:00', usdCents: 500 },
-  { from: '2027-01-01T00:00:00+01:00', usdCents: 3_000 }, // midnight in Lagos
+  { from: '2027-01-01T00:00:00+01:00', usdCents: 1_000 }, // midnight in Lagos
 ]
 const PROJECTED_GROWTH_PERCENT = 125
-export const REFERRAL_PERCENT = 18
+// What each referrer above a buyer earns: whoever invited them, then that person's inviter, and so on.
+export const REFERRAL_PERCENTS = [10, 7, 3]
 export const COMPANY_NAME = 'Hash Tag Digital Technology Solutions Ltd'
 
 export function priceAt(time = Date.now()) {
@@ -74,9 +75,9 @@ export function formatUnits(units, noun = true) {
   return noun ? `${number} ${units === 1 ? 'unit' : 'units'}` : number
 }
 
-/** What a direct referrer earns on a purchase, rounded down to a whole cent or kobo. */
-export function commissionMinor(purchaseMinor) {
-  return Math.floor((purchaseMinor * REFERRAL_PERCENT) / 100)
+/** What the referrer at this level (1 is direct) earns on a purchase, rounded down to a whole cent or kobo. */
+export function commissionMinor(purchaseMinor, level) {
+  return Math.floor((purchaseMinor * REFERRAL_PERCENTS[level - 1]) / 100)
 }
 
 /** Why this many units can't be bought right now, or null when they can. */

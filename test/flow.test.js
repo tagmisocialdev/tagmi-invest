@@ -215,32 +215,52 @@ test('log in, log out, reset password and cross-site protection', async () => {
   assert.equal((await ada('GET', '/dashboard')).status, 401)
 })
 
-test('a direct referrer earns 18% of each verified purchase, and nobody above them earns', async () => {
+test('referrers earn 10%, 7% and 3% over three levels, and nobody above that earns', async () => {
   await start({ REFERRALS_ENABLED: 'true' })
   const referrals = async call => (await call('GET', '/referrals')).body
-  const ada = await investor()
-  const bola = await investor('Bola', (await referrals(ada)).code.toLowerCase())
-  const chi = await investor('Chi', (await referrals(bola)).code)
+  const line = [await investor('Ada Obi')]
+  for (const name of ['Bola', 'Chi', 'Dayo', 'Efe']) line.push(await investor(name, (await referrals(line.at(-1))).code.toLowerCase()))
+  const [ada, bola, chi, dayo, efe] = line
+  const due = () => Promise.all(line.map(async call => (await referrals(call)).totals.due))
 
-  const first = await buy(bola, 20)
-  assert.deepEqual((await referrals(ada)).commissions, [])
+  const first = await buy(efe, 20) // $100
+  assert.deepEqual((await referrals(dayo)).commissions, [])
   const payment = fake.pay(first)
   await Promise.all([webhook(payment), webhook(payment)])
+  assert.deepEqual(await due(), [{}, { USD: 300 }, { USD: 700 }, { USD: 1_000 }, {}])
+
   await webhook(fake.pay(await buy(bola, 2, { currency: 'NGN', expectedAmountMinor: 1_500_000 })))
-  await webhook(fake.pay(await buy(chi, 1)))
-  await webhook(fake.pay(await buy(chi, 10), { amount: 1 }))
-  await webhook(fake.pay(await buy(ada, 5)))
+  await webhook(fake.pay(await buy(chi, 10), { amount: 1 })) // underpaid
+  await webhook(fake.pay(await buy(ada, 5))) // nobody above
+  assert.deepEqual(await due(), [{ NGN: 150_000 }, { USD: 300 }, { USD: 700 }, { USD: 1_000 }, {}])
 
   const top = await referrals(ada)
-  assert.equal(top.invited, 1)
-  assert.deepEqual(top.totals.due, { USD: 1_800, NGN: 270_000 })
-  assert.equal(JSON.stringify(top).includes('Bola'), false)
-  assert.deepEqual((await referrals(bola)).totals.due, { USD: 90 })
+  assert.deepEqual(top.invited, [1, 1, 1])
+  assert.deepEqual((await referrals(dayo)).invited, [1, 0, 0])
+  assert.deepEqual(top.commissions.map(c => c.level), [1])
+  assert.doesNotMatch(JSON.stringify(await referrals(bola)), /Chi|Dayo|Efe/)
 
   await db.run("UPDATE commissions SET status = 'void' WHERE tx_ref = $1", [first])
-  assert.deepEqual((await referrals(ada)).totals.due, { NGN: 270_000 })
+  assert.deepEqual(await due(), [{ NGN: 150_000 }, {}, {}, {}, {}])
   const unknown = { name: 'Dan', email: 'dan@example.com', password: 'long-enough-pw', referralCode: 'NOPE' }
   assert.equal((await client()('POST', '/register', unknown)).status, 400)
+})
+
+test('a database from before the levels is upgraded without changing what is owed', async () => {
+  const old = await openDatabase('')
+  await migrate(old)
+  await old.exec(`DROP TABLE commissions;
+    CREATE TABLE commissions (tx_ref TEXT PRIMARY KEY REFERENCES orders(tx_ref), referrer_id BIGINT NOT NULL REFERENCES users(id),
+      currency TEXT NOT NULL, amount_minor BIGINT NOT NULL, status TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL);
+    INSERT INTO users (email, name, password_hash, referral_code, created_at) VALUES ('a@example.com', 'A', 'x', 'AAAA', 1);
+    INSERT INTO orders (tx_ref, user_id, holder_name, units, price_usd_cents, currency, amount_minor, status, held_until, created_at)
+      VALUES ('t1', 1, 'A', 1, 500, 'USD', 500, 'paid', 0, 1);
+    INSERT INTO commissions VALUES ('t1', 1, 'USD', 90, 'due', 1, 1);`)
+  await migrate(old)
+  await migrate(old)
+  await old.run("INSERT INTO commissions VALUES ('t1', 1, 'USD', 35, 'due', 1, 1, 2)")
+  assert.deepEqual(await old.query('SELECT level, amount_minor AS amount FROM commissions ORDER BY level'), [{ level: 1, amount: 90 }, { level: 2, amount: 35 }])
+  await old.close()
 })
 
 test('nothing is tracked while the referral programme is off', async () => {
@@ -257,11 +277,11 @@ test('the price changes while the server runs, and an order already opened keeps
   const ada = await investor()
   const before = await buy(ada, 10)
   mock.timers.setTime(Date.parse('2026-12-31T23:00:00Z'))
-  assert.equal((await ada('GET', '/offering')).body.priceUsdCents, 3_000)
+  assert.equal((await ada('GET', '/offering')).body.priceUsdCents, 1_000)
   assert.equal((await ada('POST', '/orders', order(10))).status, 409)
   await webhook(fake.pay(before))
-  await webhook(fake.pay(await buy(ada, 10, { expectedAmountMinor: 30_000 })))
-  assert.equal((await ada('GET', '/dashboard')).body.investedUsdCents, 35_000)
+  await webhook(fake.pay(await buy(ada, 10, { expectedAmountMinor: 10_000 })))
+  assert.equal((await ada('GET', '/dashboard')).body.investedUsdCents, 15_000)
 })
 
 test('the scheduled payment check needs the cron secret', async () => {

@@ -1,18 +1,23 @@
 import { Link, Navigate } from 'react-router-dom'
-import { REFERRAL_PERCENT, commissionMinor, formatMoney } from '../../shared/offering.js'
+import { REFERRAL_PERCENTS, commissionMinor, formatMoney } from '../../shared/offering.js'
 import { Notice } from '../components/Portal.jsx'
 import { formatDate } from '../lib/date.js'
 import { useApi, useAuth, useCopy } from '../lib/hooks.js'
 
 const EXAMPLES = [['NGN', 5_000], ['NGN', 50_000], ['NGN', 100_000], ['USD', 5], ['USD', 100]]
 const RULES = [
-  'Direct referrals only.',
-  'No second-level commissions.',
+  `Commissions go ${REFERRAL_PERCENTS.length} levels deep and stop there.`,
   'Commissions apply only to verified, completed and eligible purchases.',
   'Refunds, cancelled or reversed purchases do not qualify.',
   'All commissions are subject to the applicable securities regulations and legal approval before implementation.',
 ]
 const STATUS = { due: ['pending', '◷', 'Due'], paid: ['paid', '✓', 'Paid out'], void: ['void', '–', 'Cancelled'] }
+
+const LEVELS = [
+  'Someone who signs up with your link',
+  'Someone your level 1 referrals invite',
+  'Someone your level 2 referrals invite',
+]
 
 const listTotals = totals => Object.entries(totals).map(([currency, minor]) => formatMoney(minor, currency)).join(' + ') || formatMoney(0, 'USD')
 
@@ -35,23 +40,28 @@ function Earnings() {
         <p className="p-muted small">Or share your code: <strong>{code}</strong>. It counts when someone new signs up with it.</p>
       </section>
       <dl className="p-tiles three">
-        <div className="p-card"><dt>Direct referrals</dt><dd>{invited.toLocaleString('en-US')}</dd></div>
+        <div className="p-card">
+          <dt>People referred</dt>
+          <dd>{invited.reduce((sum, n) => sum + n, 0).toLocaleString('en-US')}</dd>
+          <dd className="p-tile-note">{invited.map((n, index) => `Level ${index + 1}: ${n.toLocaleString('en-US')}`).join(' · ')}</dd>
+        </div>
         <div className="p-card"><dt>Commission due</dt><dd>{listTotals(totals.due)}</dd></div>
         <div className="p-card"><dt>Paid out</dt><dd>{listTotals(totals.paid)}</dd></div>
       </dl>
       <section>
         <h2>Your commissions</h2>
-        {!commissions.length && <p className="p-muted">None yet. A commission appears here when someone you invited completes a purchase.</p>}
+        {!commissions.length && <p className="p-muted">None yet. A commission appears here when someone in your {REFERRAL_PERCENTS.length} levels completes a purchase.</p>}
         {commissions.length > 0 && (
           <div className="p-card p-table-card">
             <table className="p-table">
-              <thead><tr><th>Date</th><th className="num">Purchase</th><th className="num">Commission</th><th>Status</th></tr></thead>
+              <thead><tr><th>Date</th><th>Level</th><th className="num">Purchase</th><th className="num">Commission</th><th>Status</th></tr></thead>
               <tbody>
-                {commissions.map(({ currency, purchaseMinor, amountMinor, status, createdAt }, index) => {
+                {commissions.map(({ level, currency, purchaseMinor, amountMinor, status, createdAt }, index) => {
                   const [tone, icon, label] = STATUS[status]
                   return (
                     <tr key={index}>
                       <td data-label="Date">{formatDate(createdAt)}</td>
+                      <td data-label="Level">{level}</td>
                       <td data-label="Purchase" className="num">{formatMoney(purchaseMinor, currency)}</td>
                       <td data-label="Commission" className="num">{formatMoney(amountMinor, currency)}</td>
                       <td data-label="Status"><span className={`p-status ${tone}`}><span aria-hidden="true">{icon}</span> {label}</span></td>
@@ -88,19 +98,30 @@ export default function Referrals() {
   return (
     <>
       <h1>Invite. Build. Grow together.</h1>
-      <p className="p-muted">Earn {REFERRAL_PERCENT}% of qualifying purchases made by your direct referrals.</p>
+      <p className="p-muted">Earn on qualifying purchases across {REFERRAL_PERCENTS.length} levels of referrals.</p>
+      <ol className="p-levels">
+        {REFERRAL_PERCENTS.map((percent, index) => (
+          <li key={index} className="p-card">
+            <span>Level {index + 1}</span>
+            <strong>{percent}%</strong>
+            <span>{LEVELS[index]}</span>
+          </li>
+        ))}
+      </ol>
       {user ? <Earnings /> : <Join />}
       <div className="p-terms">
         <section>
           <h2>Commission examples</h2>
           <div className="p-card p-table-card">
             <table className="p-table p-examples">
-              <thead><tr><th>Purchase</th><th className="num">Your commission</th></tr></thead>
+              <thead><tr><th>Purchase</th>{REFERRAL_PERCENTS.map((_, index) => <th key={index} className="num">Level {index + 1}</th>)}</tr></thead>
               <tbody>
                 {EXAMPLES.map(([currency, amount]) => (
                   <tr key={currency + amount}>
                     <td>{formatMoney(amount * 100, currency)}</td>
-                    <td className="num">{formatMoney(commissionMinor(amount * 100), currency)}</td>
+                    {REFERRAL_PERCENTS.map((_, index) => (
+                      <td key={index} className="num">{formatMoney(commissionMinor(amount * 100, index + 1), currency)}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

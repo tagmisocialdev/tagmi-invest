@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { REFERRAL_PERCENT, formatMoney, formatUnits, parseUnits, priceAt } from '../../shared/offering.js'
+import { REFERRAL_PERCENTS, formatMoney, formatUnits, parseUnits, priceAt } from '../../shared/offering.js'
 import { Notice } from '../components/Portal.jsx'
 import Steps from '../components/Steps.jsx'
 import { api } from '../lib/api.js'
@@ -105,7 +105,7 @@ export function Register() {
         ...(referralsOpen ? [{
           name: 'referralCode', label: 'Referral code (optional)', required: false, defaultValue: savedReferral(),
           autoComplete: 'off', autoCapitalize: 'characters', spellCheck: false, maxLength: 20,
-          hint: `Whoever invited you earns ${REFERRAL_PERCENT}% commission on your purchases. You pay the same price.`,
+          hint: `Whoever invited you earns ${REFERRAL_PERCENTS[0]}% commission on your purchases, and up to ${REFERRAL_PERCENTS.length - 1} people above them earn less. You pay the same price.`,
         }] : []),
       ]}
       onSubmit={async data => {

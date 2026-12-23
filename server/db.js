@@ -65,15 +65,30 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS certificates_by_user ON certificates(user_id);
 
   -- due: owed to the referrer    paid: sent to them    void: the purchase was refunded or reversed
+  -- level: 1 for the buyer's direct referrer, 2 for the person who referred them, and so on
   CREATE TABLE IF NOT EXISTS commissions (
-    tx_ref TEXT PRIMARY KEY REFERENCES orders(tx_ref),
+    tx_ref TEXT NOT NULL REFERENCES orders(tx_ref),
     referrer_id BIGINT NOT NULL REFERENCES users(id),
     currency TEXT NOT NULL,
     amount_minor BIGINT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('due','paid','void')),
     created_at BIGINT NOT NULL,
-    updated_at BIGINT NOT NULL
+    updated_at BIGINT NOT NULL,
+    level SMALLINT NOT NULL DEFAULT 1 CHECK (level > 0),
+    PRIMARY KEY (tx_ref, level)
   );
+  -- Upgrades a table made when only direct referrers earned. Its rows keep their amounts, as level 1.
+  DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'commissions' AND column_name = 'level'
+    ) THEN
+      ALTER TABLE commissions
+        ADD COLUMN level SMALLINT NOT NULL DEFAULT 1 CHECK (level > 0),
+        DROP CONSTRAINT commissions_pkey,
+        ADD PRIMARY KEY (tx_ref, level);
+    END IF;
+  END $$;
   CREATE INDEX IF NOT EXISTS commissions_by_referrer ON commissions(referrer_id, created_at);
 
   -- Shared by every server instance, so limits hold however many are running.
@@ -96,6 +111,20 @@ function wrap(run) {
   }
 }
 
+// The database refuses a login past its connection limit. When several servers start at once,
+// waiting a moment for one to free up beats failing the request.
+async function withRetry(open) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await open()
+    } catch (error) {
+      const full = error.code === '53300' || error.code === '53400'
+      if (!full || attempt === 12) throw error
+      await new Promise(resolve => setTimeout(resolve, Math.min(800, 100 * 2 ** attempt) * (0.5 + Math.random())))
+    }
+  }
+}
+
 async function connectPostgres(url) {
   const { default: pg } = await import('pg')
   pg.types.setTypeParser(pg.types.builtins.INT8, Number)
@@ -104,19 +133,31 @@ async function connectPostgres(url) {
   const pool = new pg.Pool({
     connectionString: url.replace(/[?&]sslmode=[^&]*/, ''),
     ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
-    max: 3,
-    idleTimeoutMillis: 10_000,
+    // Vercel may run many copies at once and the database allows few connections, so each copy
+    // keeps one and queues its own requests behind it.
+    max: Number(process.env.DATABASE_POOL_MAX) || (process.env.VERCEL ? 1 : 5),
+    // Hand a connection back quickly so another copy can use it.
+    idleTimeoutMillis: process.env.VERCEL ? 1_000 : 10_000,
   })
+  const connect = () => withRetry(() => pool.connect())
   if (process.env.VERCEL) {
     // Closes idle connections before Vercel suspends the function, so they don't pile up on the database.
     const { attachDatabasePool } = await import('@vercel/functions')
     attachDatabasePool(pool)
   }
+  const withClient = async fn => {
+    const client = await connect()
+    try {
+      return await fn(client)
+    } finally {
+      client.release()
+    }
+  }
   return {
-    ...wrap((sql, params) => pool.query(sql, params)),
-    exec: sql => pool.query(sql),
+    ...wrap((sql, params) => withClient(client => client.query(sql, params))),
+    exec: sql => withClient(client => client.query(sql)),
     async transaction(fn) {
-      const client = await pool.connect()
+      const client = await connect()
       try {
         await client.query('BEGIN')
         const result = await fn(wrap((sql, params) => client.query(sql, params)))

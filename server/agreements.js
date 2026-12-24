@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { PDFDocument } from 'pdf-lib'
+import { AGREEMENT_FIELDS } from './certificate/agreement.js'
 import { HttpError } from './errors.js'
 
 // Vercel refuses responses over 4.5 MB, and each investor's copy adds a page to this.
@@ -29,16 +30,20 @@ export function createAgreements(db) {
     find: version => db.one('SELECT * FROM agreements WHERE version = $1', [version]),
     list: () => db.query('SELECT version, active, sha256, octet_length(pdf) AS bytes, added_at FROM agreements ORDER BY added_at'),
 
-    /** Stores a version without switching it on. */
+    /** Stores a version without switching it on. Returns the names of the gaps that will be filled for each investor. */
     async add(version, pdf) {
       if (!/^[\w.-]{1,40}$/.test(version ?? '')) throw new Error('Give the version a short name such as 2027-01-15.')
       if (pdf.length > MAX_BYTES) throw new Error('The PDF is over 3 MB. Export a smaller one.')
-      await PDFDocument.load(pdf).catch(() => { throw new Error('That file is not a PDF, or it is password-protected.') })
+      const document = await PDFDocument.load(pdf).catch(() => { throw new Error('That file is not a PDF, or it is password-protected.') })
+      const fields = document.getForm().getFields().map(field => field.getName())
+      const unknown = fields.filter(name => !Object.hasOwn(AGREEMENT_FIELDS, name))
+      if (unknown.length) throw new Error(`The PDF has form fields that can't be filled: ${unknown.join(', ')}. Use ${Object.keys(AGREEMENT_FIELDS).join(', ')}.`)
       const added = await db.run(
         'INSERT INTO agreements (version, pdf, sha256, active, added_at) VALUES ($1, $2, $3, FALSE, $4) ON CONFLICT DO NOTHING',
         [version, pdf, createHash('sha256').update(pdf).digest('hex'), Date.now()],
       )
       if (!added) throw new Error(`Version ${version} already exists and can't be replaced. Use a new version name.`)
+      return fields
     },
 
     /** Makes this the version buyers must accept, or with null stops asking for one. */

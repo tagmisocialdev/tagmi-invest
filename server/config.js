@@ -31,11 +31,15 @@ export function loadConfig(env = process.env) {
     return env[key] === 'true'
   }
 
+  // The address is easily entered without https://, and the live site is always served over it.
+  let appUrl = (env.APP_URL || '').trim().replace(/\/+$/, '')
+  if (production && appUrl && !appUrl.includes('://')) appUrl = `https://${appUrl}`
+
   const ngnRate = number('USD_NGN_RATE', 0)
   const config = {
     production,
     port: integer('PORT', 8787),
-    appUrl: (env.APP_URL || 'http://localhost:5173').replace(/\/+$/, ''),
+    appUrl: appUrl || 'http://localhost:5173',
     // A postgres:// URL, or a folder for the embedded database used in development.
     database: env.DATABASE_URL || 'data/tagmi',
     // Vercel puts one proxy in front of the app.
@@ -58,7 +62,8 @@ export function loadConfig(env = process.env) {
   config.testPayments = Boolean(env.FLW_BASE_URL) || /TEST/i.test(config.flutterwave.secretKey)
 
   if (production) {
-    if (!config.appUrl.startsWith('https://')) problems.push('APP_URL must be the public https:// address')
+    if (!appUrl) problems.push('APP_URL is required (the public https:// address)')
+    else if (!appUrl.startsWith('https://')) problems.push('APP_URL must be the public https:// address')
     if (!config.flutterwave.secretKey) problems.push('FLW_SECRET_KEY is required')
     if (!config.flutterwave.webhookHash) problems.push('FLW_WEBHOOK_HASH is required')
     if (!env.DATABASE_URL) problems.push('DATABASE_URL is required (the postgres:// connection string)')

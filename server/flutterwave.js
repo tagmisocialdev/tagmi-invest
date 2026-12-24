@@ -43,6 +43,13 @@ export function createFlutterwave({ secretKey, webhookHash, baseUrl }) {
       return body.data.link
     },
 
+    /** Closes a checkout page so nobody can pay on it any more. Safe to repeat. */
+    async disableCheckout(link) {
+      const { ok, httpStatus, body } = await call('/payments/link/disable', { method: 'POST', body: JSON.stringify({ link }) })
+      if (ok || /currently inactive/i.test(body?.message ?? '')) return
+      throw new Error(`Flutterwave could not disable a checkout (HTTP ${httpStatus}): ${body?.message ?? 'no message'}`)
+    },
+
     verifyById: id => verify(`/transactions/${encodeURIComponent(id)}/verify`),
     verifyByReference: txRef => verify(`/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`),
 

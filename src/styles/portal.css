@@ -101,8 +101,19 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   border-color: #414d1c; background: #15180d;
 }
 .p-unfinished h2 { margin-bottom: 4px; }
-.p-unfinished-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.p-unfinished-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
 .p-unfinished .p-notice { width: 100%; margin: 0; }
+.p-cancel {
+  justify-self: start; background: none; border: 0; padding: 8px 0; color: #c4c4c4; font: inherit; font-size: 13px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.p-cancel.danger, .p-actions .p-cancel.danger { color: #ff9b91; }
+.p-actions .p-cancel { color: #c4c4c4; }
+.p-cancel:disabled { opacity: 0.6; cursor: default; }
+.p-cancel-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; flex-basis: 100%; }
+.p-cancel-ask p { flex-basis: 100%; font-size: 13px; line-height: 1.5; color: #d4d4d4; }
+.p-cancel-ask small { flex-basis: 100%; }
+.p-actions .p-cancel-ask { justify-content: flex-end; margin-top: 6px; }
 .p-table .num { text-align: right; padding-right: 36px; }
 
 .steps { display: flex; gap: 8px; list-style: none; margin-bottom: 28px; max-width: 560px; }

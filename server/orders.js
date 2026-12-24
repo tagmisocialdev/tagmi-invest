@@ -90,15 +90,55 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
 
   /** Re-checks stock before sending someone back to an unpaid checkout. */
   async function resume(user, txRef) {
-    const order = await ownOrder(user, txRef)
-    if (order.status !== 'pending' || !order.payment_link) throw new HttpError(409, 'This order can no longer be paid.')
-    await db.transaction(async tx => {
+    await ownOrder(user, txRef)
+    return db.transaction(async tx => {
       await lockStock(tx)
+      const order = await getOrder(tx, txRef)
+      if (order.status !== 'pending' || !order.payment_link) throw new HttpError(409, 'This order can no longer be paid.')
       await releaseHolds(tx, user.id)
       await requireAvailable(tx, order.units, txRef)
       await tx.run('UPDATE orders SET held_until = $1 WHERE tx_ref = $2', [Date.now() + HOLD_MS, txRef])
+      return { link: order.payment_link }
     })
-    return { link: order.payment_link }
+  }
+
+  /**
+   * Cancels an unpaid order. The buyer's word that they haven't paid is never trusted: Flutterwave is
+   * asked before and after its checkout page is closed, so a payment made meanwhile still counts.
+   * If Flutterwave can't be reached, nothing is cancelled.
+   */
+  async function cancel(user, txRef) {
+    const order = await ownOrder(user, txRef)
+    if (order.status === 'cancelled') return publicOrder(order)
+    if (order.status === 'paid' || order.status === 'review') throw new HttpError(409, 'This order has been paid, so it cannot be cancelled.')
+    if (order.status !== 'pending') throw new HttpError(409, 'This order is already closed.')
+    // Without a link the checkout is still being opened, so there is nothing to close yet.
+    if (!order.payment_link) throw new HttpError(409, 'This order is still being set up. Please try again in a minute.')
+
+    const paid = async () => {
+      const payment = await flutterwave.verifyByReference(txRef)
+      if (payment?.status === 'pending') {
+        throw new HttpError(409, 'A payment for this order is still being processed, so it cannot be cancelled now.')
+      }
+      await settle(txRef, payment)
+      return payment?.status === 'successful'
+    }
+    try {
+      if (!(await paid())) {
+        await flutterwave.disableCheckout(order.payment_link)
+        if (!(await paid())) {
+          await db.transaction(async tx => {
+            await lockStock(tx)
+            await tx.run("UPDATE orders SET status = 'cancelled', held_until = 0 WHERE tx_ref = $1 AND status = 'pending'", [txRef])
+          })
+        }
+      }
+    } catch (error) {
+      if (error instanceof HttpError) throw error
+      console.error(`[orders] could not cancel ${txRef}:`, error.message)
+      throw new HttpError(502, 'We could not cancel this order right now. Please try again in a moment.')
+    }
+    return publicOrder(await getOrder(db, txRef))
   }
 
   /**
@@ -123,7 +163,9 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
 
       const receivedMinor = Math.round(Number(payment.amount) * 100)
       let reason = null
-      if (payment.currency !== order.currency) reason = `paid in ${payment.currency}, expected ${order.currency}`
+      // Never allotted automatically, or cancelling would be a way to keep an old price open.
+      if (order.status === 'cancelled') reason = 'paid after the buyer cancelled'
+      else if (payment.currency !== order.currency) reason = `paid in ${payment.currency}, expected ${order.currency}`
       else if (!(receivedMinor >= order.amount_minor)) reason = `underpaid: ${receivedMinor} of ${order.amount_minor}`
       else if (order.units > INVESTOR_UNITS - (await unitsSold(tx))) reason = 'units sold out before payment arrived'
 
@@ -182,13 +224,16 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
     if (!flutterwave.configured) return
     const now = Date.now()
     const pending = await db.query(
-      "SELECT tx_ref, created_at FROM orders WHERE status = 'pending' AND created_at < $1 ORDER BY created_at",
-      [now - 2 * 60 * 1000],
+      `SELECT tx_ref, created_at, status, payment_link FROM orders
+       WHERE created_at < $1 AND (status = 'pending' OR (status = 'cancelled' AND created_at > $2)) ORDER BY created_at`,
+      [now - 2 * 60 * 1000, now - EXPIRE_MS],
     )
-    for (const { tx_ref: txRef, created_at: createdAt } of pending) {
+    for (const { tx_ref: txRef, created_at: createdAt, status, payment_link: link } of pending) {
       try {
         await settle(txRef, await flutterwave.verifyByReference(txRef))
-        if (createdAt < now - EXPIRE_MS) {
+        if (status === 'pending' && createdAt < now - EXPIRE_MS) {
+          // Otherwise the page could still be paid at the old price long after the order expired.
+          if (link) await flutterwave.disableCheckout(link).catch(error => console.error('[orders]', error.message))
           await db.run("UPDATE orders SET status = 'expired', held_until = 0 WHERE tx_ref = $1 AND status = 'pending'", [txRef])
         }
       } catch (error) {
@@ -227,7 +272,7 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
   }
 
   return {
-    create, resume, check, settle, handleWebhook, reconcile, dashboard,
+    create, resume, cancel, check, settle, handleWebhook, reconcile, dashboard,
     async offering() {
       return {
         priceUsdCents: priceAt(),

@@ -71,14 +71,17 @@ export function createApp({ config, db }) {
   })
 
   let limits = 0
-  const limit = (max, minutes) => rateLimit({
+  const limit = (max, minutes, options) => rateLimit({
     store: new DatabaseStore(db, `${limits++}:`),
     windowMs: minutes * 60_000,
     limit: max,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many attempts. Please wait a few minutes and try again.' },
+    ...options,
   })
+  // For routes behind requireUser: counts each account, wherever it connects from.
+  const perUser = { keyGenerator: req => `user:${req.user.id}` }
   const credentialLimit = limit(20, 15)
   const requireUser = async (req, res, next) => {
     req.user = await auth.currentUser(req)
@@ -111,7 +114,10 @@ export function createApp({ config, db }) {
   api.post('/orders', limit(20, 15), requireUser, async (req, res) => {
     res.status(201).json(await orders.create(req.user, req.body))
   })
-  api.post('/orders/:txRef/resume', requireUser, async (req, res) => res.json(await orders.resume(req.user, req.params.txRef)))
+  api.post('/orders/:txRef/resume', requireUser, limit(30, 15, perUser), async (req, res) => res.json(await orders.resume(req.user, req.params.txRef)))
+  api.post('/orders/:txRef/cancel', requireUser, limit(20, 15, perUser), async (req, res) => {
+    res.json({ order: await orders.cancel(req.user, req.params.txRef) })
+  })
   api.post('/orders/:txRef/check', limit(60, 15), requireUser, async (req, res) => {
     res.json({ order: await orders.check(req.user, req.params.txRef, req.body.transactionId) })
   })

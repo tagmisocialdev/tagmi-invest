@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   INVESTOR_UNITS, TOTAL_UNITS, formatEquity, formatMoney, formatUnits, priceAt, projectedCents,
 } from '../../../shared/offering.js'
-import SectionLabel from './SectionLabel.jsx'
+import Icon from '../Icon.jsx'
 
 const usd = cents => formatMoney(cents, 'USD')
 const PRICE = priceAt()
@@ -10,7 +10,7 @@ const PRICE = priceAt()
 const TABS = {
   info: {
     label: 'Information',
-    heading: 'Investor Information Document',
+    heading: 'The offer',
     rows: [
       ['Company Name', 'TagMi'],
       ['Total Company Units', formatUnits(TOTAL_UNITS, false), '(100% Equity)'],
@@ -37,45 +37,23 @@ export default function InvestorDoc() {
   const { heading, rows } = TABS[tab]
 
   return (
-    <section className="doc-section" id="investor-doc">
-      <div className="doc-section-top">
-        <div className="doc-section-left">
-          <SectionLabel number="04">DOCUMENTATION</SectionLabel>
-          <h2 className="doc-heading">Investor Information Document</h2>
-        </div>
-        <div className="verified-badge">
-          <span className="verified-icon">✓</span>
-          Verified terms
-        </div>
+    <section className="section" id="investor-doc">
+      <div className="doc-top">
+        <h2>Investor Information Document</h2>
+        <span className="verified-badge"><Icon name="check" />Verified terms, updated June 2026</span>
       </div>
-
       <div className="doc-card">
-        <div className="doc-card-header">
-          <div className="doc-file-row">
-            <div className="doc-file-icon">T</div>
-            <div>
-              <div className="doc-filename">TagMi Investor Document</div>
-              <div className="doc-file-meta">2 sections · updated June 2026</div>
-            </div>
-          </div>
-          <div className="doc-card-tabs" role="group" aria-label="Document section">
-            {Object.entries(TABS).map(([key, { label }]) => (
-              <button key={key} aria-pressed={tab === key} className={`doc-ctab${tab === key ? ' active' : ''}`} onClick={() => setTab(key)}>{label}</button>
-            ))}
-          </div>
+        <div className="doc-tabs" role="group" aria-label="Document section">
+          {Object.entries(TABS).map(([key, { label }]) => (
+            <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
+          ))}
         </div>
-
-        <div className="doc-card-body">
-          <h3 className="doc-inner-heading">{heading}</h3>
-          <dl className="doc-data-rows">
-            {rows.map(([key, value, note]) => (
-              <div className="doc-data-row" key={key}>
-                <dt className="doc-data-key">{key}</dt>
-                <dd className="doc-data-val"><strong>{value}</strong>{note && <span className="doc-val-note"> {note}</span>}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+        <h3>{heading}</h3>
+        <dl>
+          {rows.map(([key, value, note]) => (
+            <div className="doc-row" key={key}><dt>{key}</dt><dd>{value}{note && <span> {note}</span>}</dd></div>
+          ))}
+        </dl>
       </div>
     </section>
   )

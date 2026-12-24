@@ -8,10 +8,8 @@ import InvestorDoc from '../components/landing/InvestorDoc.jsx'
 import MobileApp from '../components/landing/MobileApp.jsx'
 import Navbar from '../components/landing/Navbar.jsx'
 import ReferralSection from '../components/landing/ReferralSection.jsx'
-import Stats from '../components/landing/Stats.jsx'
 import TickerBand from '../components/landing/TickerBand.jsx'
 import ValueProp from '../components/landing/ValueProp.jsx'
-import WhatYouGet from '../components/landing/WhatYouGet.jsx'
 
 export default function Landing() {
   return (
@@ -19,13 +17,13 @@ export default function Landing() {
       <Navbar />
       <Hero />
       <TickerBand />
-      <ValueProp />
-      <HowItWorks />
-      <Stats />
-      <EquitySection />
-      <MobileApp />
-      <InvestorDoc />
-      <WhatYouGet />
+      <div className="light sheet">
+        <ValueProp />
+        <HowItWorks />
+        <EquitySection />
+        <MobileApp />
+        <InvestorDoc />
+      </div>
       <DemoVideo />
       <ReferralSection />
       <CallToAction />

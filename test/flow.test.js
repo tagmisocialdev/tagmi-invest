@@ -195,6 +195,103 @@ test('reconciliation finds payments with no webhook and expires old orders', asy
   const status = Object.fromEntries(body.orders.map(o => [o.txRef, o.status]))
   assert.equal(status[paid], 'paid')
   assert.equal(status[abandoned], 'expired')
+  assert.ok(fake.disabled.has(abandoned))
+})
+
+test('an unpaid order can be cancelled, which frees its units and closes its checkout', async () => {
+  await start({ UNITS_SOLD_OFFLINE: '149990' })
+  const ada = await investor()
+  const txRef = await buy(ada, 10)
+  assert.equal((await client()('GET', '/offering')).body.unitsAvailable, 0)
+  const { status, body } = await ada('POST', `/orders/${txRef}/cancel`)
+  assert.equal(status, 200)
+  assert.equal(body.order.status, 'cancelled')
+  assert.ok(fake.disabled.has(txRef))
+  assert.equal((await client()('GET', '/offering')).body.unitsAvailable, 10)
+  assert.equal((await ada('POST', `/orders/${txRef}/cancel`)).status, 200) // a double click
+  assert.equal((await ada('POST', `/orders/${txRef}/resume`)).status, 409)
+  assert.equal((await client()('GET', '/offering')).body.unitsAvailable, 10)
+})
+
+test('only the owner, on this site, can cancel an order', async () => {
+  const ada = await investor()
+  const eve = await investor('Eve')
+  const txRef = await buy(ada, 1)
+  assert.equal((await client()('POST', `/orders/${txRef}/cancel`)).status, 401)
+  assert.equal((await eve('POST', `/orders/${txRef}/cancel`)).status, 404)
+  assert.equal((await ada('POST', `/orders/${txRef}/cancel`, {}, { origin: 'https://evil.example' })).status, 403)
+  assert.equal((await ada('GET', '/dashboard')).body.orders[0].status, 'pending')
+  assert.ok(!fake.disabled.has(txRef))
+})
+
+test('a paid order cannot be cancelled, even when the payment lands during the cancellation', async t => {
+  t.after(() => { fake.hooks.onDisable = null })
+  const ada = await investor()
+  const reported = await buy(ada, 1)
+  await webhook(fake.pay(reported))
+  assert.equal((await ada('POST', `/orders/${reported}/cancel`)).status, 409)
+
+  const unreported = await buy(ada, 2)
+  fake.pay(unreported)
+  assert.equal((await ada('POST', `/orders/${unreported}/cancel`)).body.order.status, 'paid')
+
+  const meanwhile = await buy(ada, 3)
+  fake.hooks.onDisable = txRef => { fake.pay(txRef) }
+  assert.equal((await ada('POST', `/orders/${meanwhile}/cancel`)).body.order.status, 'paid')
+  assert.equal((await ada('GET', '/dashboard')).body.units, 6)
+})
+
+test('nothing is cancelled while a payment is processing or Flutterwave cannot close the checkout', async t => {
+  t.after(() => { fake.hooks.onDisable = null })
+  const ada = await investor()
+  const processing = await buy(ada, 1)
+  fake.pay(processing, { status: 'pending' })
+  assert.equal((await ada('POST', `/orders/${processing}/cancel`)).status, 409)
+  const unreachable = await buy(ada, 1)
+  fake.hooks.onDisable = () => false
+  assert.equal((await ada('POST', `/orders/${unreachable}/cancel`)).status, 502)
+  assert.deepEqual((await ada('GET', '/dashboard')).body.orders.map(o => o.status), ['pending', 'pending'])
+})
+
+test('money that arrives after cancelling goes to review, with no units at the old price', async () => {
+  const ada = await investor()
+  const first = await buy(ada, 5)
+  const second = await buy(ada, 5)
+  for (const txRef of [first, second]) await ada('POST', `/orders/${txRef}/cancel`)
+  await webhook(fake.pay(first))
+  fake.pay(second) // its webhook never arrives
+  await db.run('UPDATE orders SET created_at = created_at - 600000')
+  await orders.reconcile()
+  const { body } = await ada('GET', '/dashboard')
+  assert.deepEqual(body.orders.map(o => o.status), ['review', 'review'])
+  assert.equal(body.units, 0)
+  assert.equal(body.certificates.length, 0)
+})
+
+test('cancelling is limited per account', async () => {
+  const ada = await investor()
+  const txRef = await buy(ada, 1)
+  const statuses = []
+  for (let i = 0; i < 21; i++) statuses.push((await ada('POST', `/orders/${txRef}/cancel`)).status)
+  assert.deepEqual([statuses[19], statuses[20]], [200, 429])
+  const bola = await investor('Bola')
+  assert.equal((await bola('POST', `/orders/${await buy(bola, 1)}/cancel`)).status, 200)
+})
+
+test('a database from before cancelling is upgraded', async () => {
+  const old = await openDatabase('')
+  await migrate(old)
+  await old.exec(`ALTER TABLE orders DROP CONSTRAINT orders_status_check,
+      ADD CONSTRAINT orders_status_check CHECK (status IN ('pending','paid','review','expired','failed'));
+    INSERT INTO users (email, name, password_hash, referral_code, created_at) VALUES ('a@example.com', 'A', 'x', 'AAAA', 1);
+    INSERT INTO orders (tx_ref, user_id, holder_name, units, price_usd_cents, currency, amount_minor, status, held_until, created_at)
+      VALUES ('t1', 1, 'A', 1, 500, 'USD', 500, 'pending', 0, 1);`)
+  await assert.rejects(old.run("UPDATE orders SET status = 'cancelled'"))
+  await migrate(old)
+  await migrate(old)
+  assert.equal(await old.run("UPDATE orders SET status = 'cancelled'"), 1)
+  await assert.rejects(old.run("UPDATE orders SET status = 'nonsense'"))
+  await old.close()
 })
 
 test('log in, log out, reset password and cross-site protection', async () => {

@@ -34,6 +34,7 @@ const SCHEMA = `
   -- pending: awaiting payment    paid: certificate issued
   -- review:  money received but shares could not be allotted; needs a person
   -- expired: never paid          failed: checkout could not be opened
+  -- cancelled: closed by the buyer before paying
   CREATE TABLE IF NOT EXISTS orders (
     tx_ref TEXT PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id),
@@ -42,7 +43,7 @@ const SCHEMA = `
     price_usd_cents INTEGER NOT NULL,
     currency TEXT NOT NULL,
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
-    status TEXT NOT NULL CHECK (status IN ('pending','paid','review','expired','failed')),
+    status TEXT NOT NULL CHECK (status IN ('pending','paid','review','expired','failed','cancelled')),
     review_reason TEXT,
     payment_link TEXT,
     flw_transaction_id TEXT UNIQUE,
@@ -50,6 +51,17 @@ const SCHEMA = `
     created_at BIGINT NOT NULL,
     settled_at BIGINT
   );
+  -- Upgrades a table made before buyers could cancel.
+  DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT FROM pg_constraint
+      WHERE conrelid = 'orders'::regclass AND conname = 'orders_status_check' AND pg_get_constraintdef(oid) LIKE '%cancelled%'
+    ) THEN
+      ALTER TABLE orders
+        DROP CONSTRAINT IF EXISTS orders_status_check,
+        ADD CONSTRAINT orders_status_check CHECK (status IN ('pending','paid','review','expired','failed','cancelled'));
+    END IF;
+  END $$;
   CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at);
   CREATE INDEX IF NOT EXISTS orders_by_status ON orders(status, created_at);
 

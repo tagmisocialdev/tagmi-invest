@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { formatMoney, formatUnits } from '../../shared/offering.js'
+import CancelOrder from '../components/CancelOrder.jsx'
 import { Notice } from '../components/Portal.jsx'
 import Steps from '../components/Steps.jsx'
 import { api } from '../lib/api.js'
@@ -89,10 +90,11 @@ export default function PaymentCallback() {
         {cancelled
           ? <><ResumeButton order={order} /><Link to="/dashboard" className="btn-ghost p-wide">Finish later</Link></>
           : dashboard}
+        <CancelOrder order={order} onDone={updated => setState({ order: updated, error: null, checking: false })} />
       </>
     )
   } else {
-    content = <><h1>This order is closed</h1><p className="p-muted">It was not paid in time, so the units were released.</p><Link to={`/invest?units=${order.units}&currency=${order.currency}`} className="btn-primary lg p-wide">Start again</Link></>
+    content = <><h1>This order is closed</h1><p className="p-muted">{order.status === 'cancelled' ? 'You cancelled it and were not charged.' : 'It was not paid in time, so the units were released.'}</p><Link to={`/invest?units=${order.units}&currency=${order.currency}`} className="btn-primary lg p-wide">Start again</Link></>
   }
   return (
     <div className="p-narrow p-card" aria-live="polite">

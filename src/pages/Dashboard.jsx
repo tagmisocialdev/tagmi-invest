@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatEquity, formatMoney, formatUnits } from '../../shared/offering.js'
+import CancelOrder from '../components/CancelOrder.jsx'
 import { Notice } from '../components/Portal.jsx'
 import { api } from '../lib/api.js'
 import { formatDate } from '../lib/date.js'
@@ -11,6 +12,7 @@ const STATUS = {
   review: ['!', 'Under review'],
   expired: ['–', 'Expired'],
   failed: ['✕', 'Not started'],
+  cancelled: ['–', 'Cancelled'],
 }
 
 const orderTotal = order => formatMoney(order.amountMinor, order.currency)
@@ -38,6 +40,7 @@ function UnfinishedOrder({ order, reload }) {
         <button className="btn-ghost" onClick={check.run} disabled={check.busy}>{check.busy ? 'Checking…' : 'I have already paid'}</button>
         <button className="btn-primary" onClick={resume.run} disabled={resume.busy}>{resume.busy ? 'Opening…' : `Pay ${orderTotal(order)}`}</button>
       </div>
+      <CancelOrder order={order} onDone={reload} />
       {error && <Notice>{error.message}</Notice>}
     </section>
   )
@@ -52,6 +55,7 @@ function OrderActions({ order, reload }) {
     <>
       <button onClick={resume.run} disabled={resume.busy}>Pay now</button>
       <button onClick={check.run} disabled={check.busy}>{check.busy ? 'Checking…' : 'I have paid'}</button>
+      <CancelOrder order={order} onDone={reload} />
       {error && <small className="bad" role="alert">{error.message}</small>}
     </>
   )

@@ -1,5 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAction, useAuth } from '../lib/hooks.js'
+import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
 
 export function Notice({ tone = 'error', children }) {
@@ -12,14 +13,16 @@ export function PortalLayout() {
   return (
     <div className="portal">
       <header className="p-header">
-        <Link to="/" className="nav-logo p-logo"><Logo /></Link>
+        <Link to="/" className="nav-logo"><Logo /></Link>
         {user ? (
-          <nav className="p-nav" aria-label="Investor">
-            <NavLink to="/dashboard">Dashboard</NavLink>
-            <NavLink to="/invest">Buy units</NavLink>
-            {referralsOpen && <NavLink to="/referrals">Referrals</NavLink>}
-            <button onClick={signOut.run} disabled={signOut.busy}>Log out</button>
-          </nav>
+          <>
+            <nav className="p-nav" aria-label="Investor">
+              <NavLink to="/dashboard"><Icon name="home" />Dashboard</NavLink>
+              <NavLink to="/invest"><Icon name="add" />Buy units</NavLink>
+              {referralsOpen && <NavLink to="/referrals"><Icon name="share" />Referrals</NavLink>}
+            </nav>
+            <button className="p-logout" onClick={signOut.run} disabled={signOut.busy}>Log out</button>
+          </>
         ) : <Link to="/" className="p-back">Back to site</Link>}
       </header>
       <main className="p-main">

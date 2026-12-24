@@ -64,17 +64,17 @@ function OrderActions({ order, reload }) {
 function OrderTable({ orders, reload }) {
   return (
     <div className="p-card p-table-card">
-      <table className="p-table">
+      <table className="p-table p-payments">
         <thead><tr><th>Date</th><th className="num">Units</th><th className="num">Amount</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {orders.map(order => {
             const [icon, label] = STATUS[order.status]
             return (
               <tr key={order.txRef}>
-                <td data-label="Date">{formatDate(order.createdAt)}</td>
-                <td data-label="Units" className="num">{formatUnits(order.units, false)}</td>
-                <td data-label="Amount" className="num">{orderTotal(order)}</td>
-                <td data-label="Status"><span className={`p-status ${order.status}`}><span aria-hidden="true">{icon}</span> {label}</span></td>
+                <td className="p-date">{formatDate(order.createdAt)}</td>
+                <td className="num p-units">{formatUnits(order.units, false)}<span className="p-unit-noun"> {order.units === 1 ? 'unit' : 'units'}</span></td>
+                <td className="num p-amount">{orderTotal(order)}</td>
+                <td className="p-state"><span className={`p-status ${order.status}`}><span aria-hidden="true">{icon}</span> {label}</span></td>
                 <td className="p-actions"><OrderActions order={order} reload={reload} /></td>
               </tr>
             )
@@ -154,8 +154,8 @@ export default function Dashboard() {
 
       {units > 0 && (
         <>
-          <dl className="p-tiles">
-            {tiles.map(([label, value]) => <div className="p-card" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          <dl className="p-card p-holdings">
+            {tiles.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
           <section>
             <h2>Share certificates</h2>

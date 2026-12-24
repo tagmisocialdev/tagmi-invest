@@ -1,65 +1,27 @@
-import { useState } from 'react'
-import { INVESTOR_UNITS, TOTAL_UNITS, equityPercent, formatUnits } from '../../../shared/offering.js'
+import { INVESTOR_UNITS, TOTAL_UNITS, formatEquity, formatUnits } from '../../../shared/offering.js'
 import Calculator from '../Calculator.jsx'
-import SectionLabel from './SectionLabel.jsx'
 
-const ALLOC_TABS = [
-  { label: 'Investors', units: INVESTOR_UNITS },
-  { label: 'Founders & Team', units: TOTAL_UNITS - INVESTOR_UNITS },
-  { label: 'Total', units: TOTAL_UNITS },
+const SHARES = [
+  ['split-investors', 'Investors', INVESTOR_UNITS],
+  ['split-company', 'Founders & team', TOTAL_UNITS - INVESTOR_UNITS],
 ]
 
 export default function EquitySection() {
-  const [tabIdx, setTabIdx] = useState(0)
-
-  const tab = ALLOC_TABS[tabIdx]
-  const equity = equityPercent(tab.units)
-
   return (
-    <section className="calc-section">
-      <SectionLabel number="02">EQUITY STRUCTURE</SectionLabel>
-
-      <div className="calc-layout">
-        <div className="calc-left">
-          <h2 className="calc-heading">See what you would own</h2>
-          <p className="calc-desc">Work out your stake with the calculator, or see how the company is divided.</p>
-
-          <div className="alloc-card">
-            <div className="alloc-tabs">
-              {ALLOC_TABS.map((t, i) => (
-                <button
-                  key={t.label}
-                  aria-pressed={tabIdx === i}
-                  className={`alloc-tab${tabIdx === i ? ' active' : ''}`}
-                  onClick={() => setTabIdx(i)}
-                >{t.label}</button>
-              ))}
-            </div>
-
-            <div className="alloc-pct-row">
-              <span className="alloc-pct-main">{equity}%</span>
-              {equity < 100 && (
-                <span className="alloc-pct-other">{100 - equity}%</span>
-              )}
-            </div>
-
-            <div className="alloc-tbl-head">
-              <span>CATEGORY</span>
-              <span>UNITS</span>
-              <span>% EQUITY</span>
-            </div>
-            <div className="alloc-tbl-row">
-              <span>{tab.label}</span>
-              <span>{formatUnits(tab.units, false)}</span>
-              <span className="alloc-equity-val">{equity}%</span>
-            </div>
+    <section className="section equity">
+      <div className="equity-intro">
+        <h2>See what you would own</h2>
+        <p className="lead">The company is divided into {formatUnits(TOTAL_UNITS)}. Work out your part of them with the calculator.</p>
+        <div className="split">
+          <div className="split-bar" aria-hidden="true">
+            {SHARES.map(([tone, label, units]) => <span key={label} className={tone} style={{ flexGrow: units }} />)}
           </div>
-        </div>
-
-        <div className="calc-right">
-          <Calculator />
+          <dl>
+            {SHARES.map(([, label, units]) => <div key={label}><dt>{label}</dt><dd>{formatEquity(units)}</dd><dd>{formatUnits(units)}</dd></div>)}
+          </dl>
         </div>
       </div>
+      <Calculator />
     </section>
   )
 }

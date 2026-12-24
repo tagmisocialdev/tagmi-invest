@@ -1,87 +1,43 @@
-import SectionLabel from './SectionLabel.jsx'
-
-const CREATOR_IMG = 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=560&h=680&q=80'
+import { formatEquity, formatUnits } from '../../../shared/offering.js'
+import Icon from '../Icon.jsx'
 
 // Fill in each url once the app is listed; until then the button reads "Coming soon".
 const STORES = [
   { name: 'Google Play', hint: 'Get it on', url: '' },
   { name: 'App Store', hint: 'Download on the', url: '' },
 ]
+const POINTS = ['Buy units in minutes', 'Flexible minimum buy']
+const EXAMPLE_UNITS = 1_000
+
+function Phone() {
+  return (
+    <div className="phone" aria-hidden="true">
+      <div className="phone-screen">
+        <p>Units owned (example)<strong>{formatUnits(EXAMPLE_UNITS, false)}</strong></p>
+        <div className="phone-row"><span>Your equity</span><b>{formatEquity(EXAMPLE_UNITS)}</b></div>
+        <div className="phone-row"><span>Share certificate</span><Icon name="certificate" /></div>
+        <div className="phone-row"><span>Payment confirmed</span><Icon name="check" /></div>
+      </div>
+    </div>
+  )
+}
 
 export default function MobileApp() {
   return (
-    <section className="mobile-section" id="app">
-      <div className="mobile-header">
-        <SectionLabel number="03" centered>THE APP</SectionLabel>
-        <h2 className="mobile-heading">Your Stake, In Your Pocket</h2>
-        <p className="mobile-sub">
-          Buy units, watch your equity grow and collect profit share<br />
-          — all from the TagMi app.
-        </p>
-        <div className="store-btns">
-          {STORES.map(({ url, hint, name }) => {
-            const content = <><span className="store-btn-sub">{url ? hint : 'Coming soon'}</span><span className="store-btn-main">{name}</span></>
-            return url
-              ? <a key={name} href={url} className="store-btn">{content}</a>
-              : <span key={name} className="store-btn soon">{content}</span>
-          })}
-        </div>
-      </div>
-
-      <div className="mobile-panels">
-        <div className="mobile-img-panel">
-          <img
-            src={CREATOR_IMG}
-            alt="Creator filming and celebrating"
-            className="creator-img"
-          />
-          <div className="img-panel-overlay">
-            <span className="check-chip">✓ Buy units in minutes</span>
-            <span className="check-chip">✓ Flexible minimum buy</span>
+    <section className="section" id="app">
+      <div className="app-panel">
+        <div className="app-text">
+          <h2>Your stake, in your pocket</h2>
+          <p className="lead">Buy units, watch your equity grow and collect profit share, all from the TagMi app.</p>
+          <ul className="app-points">{POINTS.map(point => <li key={point}><Icon name="check" />{point}</li>)}</ul>
+          <div className="stores">
+            {STORES.map(({ url, hint, name }) => {
+              const content = <><small>{url ? hint : 'Coming soon'}</small>{name}</>
+              return url ? <a key={name} href={url} className="store">{content}</a> : <span key={name} className="store">{content}</span>
+            })}
           </div>
         </div>
-
-        <div className="mobile-lime-panel">
-          <div className="lime-panel-top">
-            <span className="share-pts-tag">YOUR UNITS</span>
-            <h3 className="lime-panel-heading">Own equity, right<br />from your phone</h3>
-          </div>
-          <div className="phone-wrap">
-            <div className="iphone-mock">
-              <div className="iphone-top-bar">
-                <div className="iphone-camera" />
-              </div>
-              <div className="iphone-screen">
-                <div className="iph-status-row">
-                  <span className="iph-time">9:41</span>
-                  <div className="iph-icons">
-                    <span>▲</span><span>▲</span>
-                  </div>
-                </div>
-                <div className="iph-spacer" />
-                <div className="iph-card">
-                  <div className="iph-card-label">My Equity</div>
-                  <div className="iph-card-value">$67,500</div>
-                  <div className="iph-card-sub">+12.4% this month</div>
-                </div>
-                <div className="iph-spacer-sm" />
-                <div className="iph-row">
-                  <div className="iph-pill active">Units</div>
-                  <div className="iph-pill">Returns</div>
-                  <div className="iph-pill">Docs</div>
-                </div>
-                <div className="iph-spacer-sm" />
-                <div className="iph-bar-row">
-                  <div className="iph-bar" style={{height:'40px'}} />
-                  <div className="iph-bar" style={{height:'60px'}} />
-                  <div className="iph-bar highlight" style={{height:'80px'}} />
-                  <div className="iph-bar" style={{height:'50px'}} />
-                  <div className="iph-bar" style={{height:'70px'}} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <Phone />
       </div>
     </section>
   )

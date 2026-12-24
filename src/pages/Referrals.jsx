@@ -1,5 +1,5 @@
 import { Link, Navigate } from 'react-router-dom'
-import { REFERRAL_PERCENTS, commissionMinor, formatMoney } from '../../shared/offering.js'
+import { COMPANY_NAME, REFERRAL_PERCENTS, commissionMinor, formatMoney } from '../../shared/offering.js'
 import { Notice } from '../components/Portal.jsx'
 import { formatDate } from '../lib/date.js'
 import { useApi, useAuth, useCopy } from '../lib/hooks.js'
@@ -135,7 +135,7 @@ export default function Referrals() {
         <section>
           <h2>Programme rules</h2>
           <ul className="p-card p-rules">{RULES.map(rule => <li key={rule}>{rule}</li>)}</ul>
-          <p className="p-muted small">TAGMI SOCIAL LIMITED</p>
+          <p className="p-muted small">{COMPANY_NAME}</p>
         </section>
       </div>
     </>

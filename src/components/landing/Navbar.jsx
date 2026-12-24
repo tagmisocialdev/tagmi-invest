@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../lib/hooks.js'
 import Icon from '../Icon.jsx'
+import { InvestorDocLink } from '../InvestorDocument.jsx'
 import Logo from '../Logo.jsx'
 
 const LINKS = [
   ['#about', 'Why TagMi'],
   ['#calculator', 'Calculator'],
   ['#app', 'The App'],
-  ['#investor-doc', 'Investor Doc'],
 ]
 
 function AccountLink({ children, ...props }) {
@@ -33,6 +33,7 @@ export default function Navbar() {
       <a href="#home" className="nav-logo" onClick={close}><Logo /></a>
       <ul id="nav-links" className={`nav-links${open ? ' open' : ''}`}>
         {LINKS.map(([href, label]) => <li key={href}><a href={href} onClick={close}>{label}<Icon name="arrow" /></a></li>)}
+        <li><InvestorDocLink onClick={close}>Investor Doc<Icon name="arrow" /></InvestorDocLink></li>
         {referralsOpen && <li><Link to="/referrals" onClick={close}>Referrals<Icon name="arrow" /></Link></li>}
         <li className="nav-account"><AccountLink onClick={close}><Icon name="arrow" /></AccountLink></li>
       </ul>

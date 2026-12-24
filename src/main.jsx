@@ -5,6 +5,8 @@ import './styles/base.css'
 import './styles/landing.css'
 import './styles/controls.css'
 import './styles/portal.css'
+import './styles/document.css'
+import { InvestorDocProvider } from './components/InvestorDocument.jsx'
 import { PortalLayout, RequireUser } from './components/Portal.jsx'
 import RouteEffects from './components/RouteEffects.jsx'
 import WhatsAppButton from './components/WhatsAppButton.jsx'
@@ -23,24 +25,26 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <RouteEffects />
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route element={<PortalLayout />}>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-            <Route path="/reset-password" element={<ResetPassword />} />
-            <Route path="/referrals" element={<Referrals />} />
-            <Route element={<RequireUser />}>
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/invest" element={<Invest />} />
-              <Route path="/payment/callback" element={<PaymentCallback />} />
+        <InvestorDocProvider>
+          <RouteEffects />
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route element={<PortalLayout />}>
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/referrals" element={<Referrals />} />
+              <Route element={<RequireUser />}>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/invest" element={<Invest />} />
+                <Route path="/payment/callback" element={<PaymentCallback />} />
+              </Route>
             </Route>
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-        <WhatsAppButton />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          <WhatsAppButton />
+        </InvestorDocProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

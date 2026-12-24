@@ -2,7 +2,7 @@ const ITEMS = [
   'Co-banking',
   'Digital certificate of ownership',
   'On-chain',
-  '15% revenue pool',
+  '15% profit pool',
   'Invest early',
   'Equity ownership',
   'Profit sharing',

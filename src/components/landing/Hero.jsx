@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { INVESTOR_UNITS, formatEquity, formatMoney, formatUnits, priceAt } from '../../../shared/offering.js'
+import { InvestorDocLink } from '../InvestorDocument.jsx'
 import StakeArt from './StakeArt.jsx'
 
 const FACTS = [
@@ -20,7 +21,7 @@ export default function Hero() {
           <Link to="/invest" className="btn-primary lg">Buy units</Link>
           <a href="#calculator" className="btn-ghost lg">Calculate your stake</a>
         </div>
-        <a href="#investor-doc" className="hero-doc">Read the investor document first</a>
+        <InvestorDocLink className="link-button hero-doc">Read the investor document first</InvestorDocLink>
       </div>
       <div className="hero-art"><StakeArt /></div>
       <dl className="facts">

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   costMinor, formatEquity, formatMoney, formatUnits, parseUnits, unitsProblem,
 } from '../../shared/offering.js'
+import { InvestorDocLink } from '../components/InvestorDocument.jsx'
 import { Notice } from '../components/Portal.jsx'
 import Segmented from '../components/Segmented.jsx'
 import Steps from '../components/Steps.jsx'
@@ -90,7 +91,7 @@ function OrderForm({ offering, reload }) {
         <label className="p-check">
           <input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} required />
           <span>
-            I have read the <a href="/#investor-doc" target="_blank">Investor Information Document</a>. I understand that projections are not guaranteed and that I could lose the money I invest.
+            I have read the <InvestorDocLink>Investor Information Document</InvestorDocLink>. I understand that projections are not guaranteed and that I could lose the money I invest.
           </span>
         </label>
         {agreement && (

@@ -1,4 +1,6 @@
 // The TagMi share certificate, redrawn as vector art from the supplied sample.
+import { COMPANY_NAME } from '../../shared/offering.js'
+
 export const WIDTH = 720
 export const HEIGHT = 438
 
@@ -77,7 +79,7 @@ function starburst() {
   return `<polygon points="${points.join(' ')}" fill="${RED}"/>
     <g font-family="Manrope" font-weight="500" font-size="5" fill="#ffd9d6" text-anchor="middle">
       <text letter-spacing="1.15"><textPath href="#arcTop" startOffset="50%">TAGMI VERIFIED SHAREHOLDER</textPath></text>
-      <text letter-spacing=".35"><textPath href="#arcBottom" startOffset="50%">HASH TAG DIGITAL TECHNOLOGY SOLUTIONS LTD</textPath></text>
+      <text letter-spacing="1.15"><textPath href="#arcBottom" startOffset="50%">${escapeXml(COMPANY_NAME.toUpperCase())}</textPath></text>
     </g>`
 }
 
@@ -153,7 +155,7 @@ export function certificateSvg({ number, holder_name: holderName, units, issued_
   <path d="M201 275H335" stroke="#333" stroke-width="1"/>
   <text x="335" y="273.500" ${serif} font-size="21.500" letter-spacing="-.3">ORDINARY SHARES</text>
   ${flourish()}
-  <text x="360" y="313" ${serif} font-size="13.200" letter-spacing="-.2" text-anchor="middle">IN HASH TAG DIGITAL TECHNOLOGY SOLUTIONS LTD</text>
+  <text x="360" y="313" ${serif} font-size="13.200" letter-spacing="-.2" text-anchor="middle">IN ${escapeXml(COMPANY_NAME.toUpperCase())}</text>
   <text x="360" y="343.500" ${sans} font-size="10.500">With all the rights and privileges pertaining thereto.</text>
 
   ${logo()}${starburst()}${waxSeal()}

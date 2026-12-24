@@ -28,6 +28,14 @@ test('complete live settings are accepted', () => {
   assert.deepEqual(problemsWith({}), [])
 })
 
+test('the live address works without https:// or with stray spaces, but not over http', () => {
+  for (const APP_URL of ['https://invest.example', 'invest.example', ' https://invest.example/ ']) {
+    assert.equal(loadConfig({ ...live, APP_URL }).appUrl, 'https://invest.example')
+  }
+  assert.deepEqual(problemsWith({ APP_URL: 'http://invest.example' }), ['APP_URL must be the public https:// address'])
+  assert.deepEqual(problemsWith({ APP_URL: '' }), ['APP_URL is required (the public https:// address)'])
+})
+
 test('every wrong setting is named at once, without its value', () => {
   const problems = problemsWith({ UNITS_SOLD_OFFLINE: '1,000', FIRST_CERTIFICATE_NUMBER: '2.5', REFERRALS_ENABLED: 'yes', CRON_SECRET: '' })
   assert.deepEqual(problems.map(problem => problem.split(' ')[0]).sort(), [

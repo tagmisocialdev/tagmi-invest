@@ -5,7 +5,7 @@ export const HEIGHT = 438
 const RED = '#fb2a22'
 const DARK = '#8f1d1d'
 
-const escapeXml = text => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+export const escapeXml = text => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const n = value => value.toFixed(2)
 
 function wavyLines() {

@@ -14,6 +14,7 @@
     "start": "NODE_ENV=production node --env-file-if-exists=.env server/index.js",
     "test": "node --test test/*.test.js",
     "shareholders": "node --env-file-if-exists=.env server/register.js",
+    "agreement": "node --env-file-if-exists=.env server/agreement.js",
     "commissions": "node --env-file-if-exists=.env server/commissions.js",
     "db:migrate": "node --env-file-if-exists=.env server/migrate.js"
   },

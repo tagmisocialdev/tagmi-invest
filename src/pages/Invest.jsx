@@ -13,12 +13,15 @@ import { formatTyped } from '../lib/number.js'
 
 function OrderForm({ offering, reload }) {
   const { user } = useAuth()
-  const { rates, priceUsdCents, unitsAvailable: available } = offering
+  const { rates, priceUsdCents, unitsAvailable: available, agreement } = offering
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState(() => formatTyped(params.get('units') ?? '') || '10')
   const [currency, setCurrency] = useState(() => (Object.hasOwn(rates, params.get('currency') ?? '') ? params.get('currency') : 'USD'))
   const [holderName, setHolderName] = useState(user.name)
   const [accepted, setAccepted] = useState(false)
+  const [address, setAddress] = useState('')
+  // The version, not just a tick, so that a newer agreement has to be accepted again.
+  const [agreedVersion, setAgreedVersion] = useState(null)
 
   const units = parseUnits(text)
   const problem = unitsProblem(units, available)
@@ -28,7 +31,10 @@ function OrderForm({ offering, reload }) {
   const pay = useAction(async () => {
     let link
     try {
-      ({ link } = await api.post('/orders', { units, currency, holderName, accepted, expectedAmountMinor: total }))
+      ({ link } = await api.post('/orders', {
+        units, currency, holderName, accepted, expectedAmountMinor: total,
+        ...(agreement && { address, agreementVersion: agreedVersion }),
+      }))
     } catch (error) {
       reload()
       throw error
@@ -63,6 +69,14 @@ function OrderForm({ offering, reload }) {
           <input id="holder" value={holderName} onChange={event => setHolderName(event.target.value)} minLength={2} maxLength={80} autoComplete="name" required />
           <small>Check the spelling. It is printed exactly as typed and can’t be changed after you pay.</small>
         </div>
+
+        {agreement && (
+          <div className="p-field">
+            <label htmlFor="address">Your address</label>
+            <input id="address" value={address} onChange={event => setAddress(event.target.value)} minLength={10} maxLength={200} required />
+            <small>Street, city, state and country. It goes in your copy of the Shareholders’ Agreement.</small>
+          </div>
+        )}
       </div>
 
       <aside className="p-card">
@@ -79,6 +93,17 @@ function OrderForm({ offering, reload }) {
             I have read the <a href="/#investor-doc" target="_blank">Investor Information Document</a>. I understand that projections are not guaranteed and that I could lose the money I invest.
           </span>
         </label>
+        {agreement && (
+          <label className="p-check">
+            <input
+              type="checkbox" checked={agreedVersion === agreement.version}
+              onChange={event => setAgreedVersion(event.target.checked ? agreement.version : null)} required
+            />
+            <span>
+              I have read the <a href="/api/agreements/current.pdf" target="_blank">Shareholders’ Agreement</a> and agree to be bound by it once my shares are issued.
+            </span>
+          </label>
+        )}
         {pay.error && <Notice>{pay.error.message}</Notice>}
         <button className="btn-primary lg p-wide" disabled={pay.busy || Boolean(problem)}>
           {pay.busy ? 'Opening secure checkout…' : problem ? 'Continue to payment' : `Pay ${formatMoney(total, currency)}`}

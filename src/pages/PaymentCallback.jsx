@@ -67,6 +67,7 @@ export default function PaymentCallback() {
         </p>
         <img className="p-cert-image" src={`/api/certificates/${order.certificateNumber}.png`} alt={`Share certificate No. ${order.certificateNumber}`} />
         <a href={`/api/certificates/${order.certificateNumber}.pdf`} className="btn-primary lg p-wide">Download PDF</a>
+        {order.hasAgreement && <a href={`/api/agreements/${order.certificateNumber}.pdf`} className="btn-ghost p-wide">Download your Shareholders’ Agreement</a>}
         <Link to="/dashboard" className="btn-ghost p-wide">Go to dashboard</Link>
       </>
     )

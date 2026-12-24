@@ -12,7 +12,9 @@ const PRICES = [
 const PROJECTED_GROWTH_PERCENT = 125
 // What each referrer above a buyer earns: whoever invited them, then that person's inviter, and so on.
 export const REFERRAL_PERCENTS = [10, 7, 3]
-export const COMPANY_NAME = 'Hash Tag Digital Technology Solutions Ltd'
+/** The company whose shares are sold. Certificates and agreements are issued in this name. */
+export const COMPANY_NAME = 'TagMi Social Limited'
+export const COMPANY_NUMBER = 'RC 9575103'
 
 export function priceAt(time = Date.now()) {
   return (PRICES.findLast(({ from }) => Date.parse(from) <= time) ?? PRICES[0]).usdCents

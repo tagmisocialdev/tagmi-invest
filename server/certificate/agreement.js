@@ -1,5 +1,5 @@
 import { PDFDocument } from 'pdf-lib'
-import { COMPANY_NAME, formatEquity, formatMoney, formatUnits } from '../../shared/offering.js'
+import { COMPANY_NAME, COMPANY_NUMBER, formatEquity, formatMoney, formatUnits } from '../../shared/offering.js'
 import { measure, svgToPng } from './render.js'
 import { escapeXml } from './template.js'
 
@@ -98,7 +98,7 @@ function recordSvg({ certificate, order, agreement }) {
     <rect width="${WIDTH}" height="${HEIGHT}" fill="#fff"/>
     <text x="56" y="82" font-size="19" font-weight="700" fill="#111">Shareholder’s record</text>
     <text x="56" y="104" font-size="11" fill="#444">Schedule 1 to the Shareholders’ Agreement</text>
-    <text x="56" y="121" font-size="11" fill="#444">${escapeXml(COMPANY_NAME)}</text>
+    <text x="56" y="121" font-size="11" fill="#444">${escapeXml(`${COMPANY_NAME}, ${COMPANY_NUMBER}`)}</text>
     <path d="M56 142H${WIDTH - 56}" stroke="#111"/>
     ${body}${note}${test}
   </svg>`

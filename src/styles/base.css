@@ -61,6 +61,9 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .btn-ghost:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.7); }
 }
 
+/* Looks like a link in the text around it, for actions that stay on the page. */
+.link-button { border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; text-decoration: underline; cursor: pointer; }
+
 .nav-logo { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
 .logo { width: auto; height: 32px; }
 

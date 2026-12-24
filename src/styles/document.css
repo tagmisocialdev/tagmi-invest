@@ -1,0 +1,63 @@
+/* ─── INVESTOR DOCUMENT WINDOW ───────────────────── */
+html:has(.doc-modal[open]) { overflow: hidden; }
+/* A full-height sheet on phones, a centred window on larger screens. */
+.doc-modal { width: 100%; max-width: none; height: calc(100dvh - 20px - env(safe-area-inset-top)); max-height: none; margin: auto 0 0; border: 0; border-radius: 24px 24px 0 0; overflow: hidden; animation: doc-in 0.25s ease-out; }
+.doc-modal::backdrop { background: rgba(0, 0, 0, 0.72); }
+@keyframes doc-in { from { transform: translateY(32px); opacity: 0; } }
+.doc-frame { display: flex; flex-direction: column; height: 100%; }
+.doc-frame > * { padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
+
+.doc-frame header { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding-top: 20px; }
+.doc-frame h2 { font-size: 22px; font-weight: 800; }
+.doc-frame header p { margin-top: 4px; font-size: 14px; color: var(--ink-muted); }
+.doc-close { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; margin: -6px -6px 0 0; border: 0; border-radius: 50%; background: #e2decf; color: var(--ink); cursor: pointer; }
+
+.doc-frame nav { display: flex; flex-shrink: 0; gap: 8px; padding-block: 14px; overflow-x: auto; border-bottom: 1px solid var(--cream-line); scrollbar-width: none; }
+.doc-frame nav::-webkit-scrollbar { display: none; }
+.doc-frame nav button { flex-shrink: 0; min-height: 44px; padding: 0 16px; border: 1px solid #c9c4b0; border-radius: 999px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+.doc-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; font-size: 16px; line-height: 1.6; }
+.doc-body:focus-visible { outline: 2px solid var(--purple); outline-offset: -2px; }
+.doc-body section { padding-block: 28px; }
+.doc-body section + section { border-top: 1px solid var(--cream-line); }
+.doc-body h3 { margin-bottom: 12px; font-size: 24px; font-weight: 800; }
+.doc-body h4 { margin: 22px 0 4px; font-size: 16px; font-weight: 700; }
+.doc-body p + p, .doc-body p + dl, .doc-body table + p { margin-top: 14px; }
+.doc-body a { color: inherit; text-underline-offset: 3px; }
+.doc-warning { padding: 14px 16px; border-radius: 14px; background: var(--ink); color: var(--white); }
+.doc-body :is(ul, ol) { display: grid; gap: 14px; padding-left: 20px; }
+
+.doc-row { padding: 12px 0; border-top: 1px solid var(--cream-line); }
+.doc-row dt { font-size: 14px; color: var(--ink-muted); }
+.doc-row dd { font-weight: 650; line-height: 1.45; }
+.doc-row dd span { font-weight: 400; color: var(--ink-muted); }
+.doc-questions { display: grid; gap: 18px; }
+.doc-questions dt { font-weight: 700; }
+
+.doc-body table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.doc-body :is(th, td) { padding: 11px 0 11px 10px; border-bottom: 1px solid var(--cream-line); text-align: right; }
+.doc-body :is(th, td):first-child { padding-left: 0; text-align: left; }
+.doc-body th { font-size: 13px; font-weight: 600; line-height: 1.3; vertical-align: bottom; color: var(--ink-muted); }
+
+.doc-frame footer { padding-block: 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--cream-line); }
+.doc-frame footer button { width: 100%; background: var(--ink); color: var(--white); }
+
+/* A phone on its side needs the height for reading. */
+@media (max-height: 480px) {
+  .doc-frame header { padding-top: 12px; }
+  .doc-frame nav { padding-block: 8px; }
+  .doc-frame footer, .doc-frame header p { display: none; }
+}
+@media (min-width: 700px) and (min-height: 481px) {
+  .doc-modal { width: 720px; height: min(860px, 100dvh - 64px); margin: auto; border-radius: 24px; }
+  .doc-frame > * { padding-inline: 36px; }
+  .doc-frame header { padding-top: 30px; }
+  .doc-frame h2 { font-size: 28px; }
+  .doc-frame nav { flex-wrap: wrap; }
+  .doc-row { display: flex; justify-content: space-between; gap: 32px; }
+  .doc-row dd { text-align: right; }
+}
+@media (hover: hover) {
+  .doc-frame footer button:hover:not(:disabled) { background: #2b2b2b; }
+  .doc-frame nav button:hover, .doc-close:hover { background: #d8d3c0; }
+}

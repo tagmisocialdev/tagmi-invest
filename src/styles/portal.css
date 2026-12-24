@@ -56,7 +56,7 @@
 .p-password button { position: absolute; inset: 0 4px 0 auto; padding: 0 14px; border: 0; background: none; color: var(--lime); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .p-form-links { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 20px; font-size: 15px; }
 .p-form-links a { display: inline-flex; align-items: center; min-height: 44px; }
-.p-form-links a, .p-notice a, .p-check a { color: var(--lime); text-underline-offset: 3px; }
+.p-form-links a, .p-notice a, .p-check :is(a, button) { color: var(--lime); text-underline-offset: 3px; }
 
 .p-notice { margin: 14px 0; padding: 14px 16px; border-radius: 14px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .p-narrow .p-notice { margin: 0; }

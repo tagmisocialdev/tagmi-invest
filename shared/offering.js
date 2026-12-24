@@ -1,8 +1,8 @@
 // Single source of truth for the offering. Used by the calculator in the browser and,
 // authoritatively, by the server when it prices an order. All money is in minor units.
 
-export const TOTAL_UNITS = 100_000
-export const INVESTOR_UNITS = 15_000
+export const TOTAL_UNITS = 1_000_000
+export const INVESTOR_UNITS = 150_000
 export const MAX_UNITS_PER_ORDER = 10_000
 // Price per unit in US cents, oldest first. Each price applies from its date until the next one.
 const PRICES = [
@@ -28,7 +28,7 @@ export function equityPercent(units) {
 }
 
 export function formatEquity(units) {
-  return `${equityPercent(units).toLocaleString('en-US', { maximumFractionDigits: 3 })}%`
+  return `${equityPercent(units).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`
 }
 
 /** Whole units only: returns an integer, or null when the text isn't one. */

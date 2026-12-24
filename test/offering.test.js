@@ -5,8 +5,8 @@ import { commissionMinor, costMinor, formatEquity, parseMoney, parseUnits, price
 const rates = { USD: 1, NGN: 1533.37 }
 
 test('equity keeps enough precision for a single unit', () => {
-  assert.equal(formatEquity(1), '0.001%')
-  assert.equal(formatEquity(15_000), '15%')
+  assert.equal(formatEquity(1), '0.0001%')
+  assert.equal(formatEquity(150_000), '15%')
 })
 
 test('only whole, positive-looking units are accepted', () => {

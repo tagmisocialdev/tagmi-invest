@@ -86,7 +86,7 @@ export default function Calculator() {
 
   return (
     <div className="calc-card" id="calculator">
-      <div className="cc-header calc-head">
+      <div className="calc-head">
         <h3 className="cc-title">Calculate your stake</h3>
         <button type="button" className="calc-reset" onClick={() => setInput(DEFAULTS)}>Reset</button>
       </div>
@@ -123,8 +123,8 @@ export default function Calculator() {
       )}
 
       <div className="cc-results">
-        <div className="cc-result-box"><span className="cc-result-label">You pay</span><span className="cc-result-amount">{problem ? '–' : money(result.cost)}</span></div>
-        <div className="cc-result-box"><span className="cc-result-label">You own</span><span className="cc-result-amount lime-text">{problem ? '–' : formatEquity(units)}</span></div>
+        <div><span className="cc-result-label">You pay</span><span className="cc-result-amount">{problem ? '–' : money(result.cost)}</span></div>
+        <div><span className="cc-result-label">You own</span><span className="cc-result-amount lime-text">{problem ? '–' : formatEquity(units)}</span></div>
       </div>
 
       {problem

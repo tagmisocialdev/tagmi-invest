@@ -21,6 +21,9 @@ const LEVELS = [
 
 const listTotals = totals => Object.entries(totals).map(([currency, minor]) => formatMoney(minor, currency)).join(' + ') || formatMoney(0, 'USD')
 
+/** Opens the phone's own share sheet. Closing it without sharing is reported as an error, which is fine to ignore. */
+const shareLink = url => navigator.share({ title: 'TagMi', text: 'Join me on TagMi', url }).catch(() => {})
+
 function Earnings() {
   const { data, error, reload } = useApi('/referrals')
   const { copied, copy } = useCopy()
@@ -36,10 +39,11 @@ function Earnings() {
         <div className="p-share">
           <input aria-label="Your referral link" value={link} readOnly onFocus={event => event.target.select()} />
           <button className="btn-primary" onClick={() => copy(link)} aria-live="polite">{copied ? 'Copied' : 'Copy link'}</button>
+          {navigator.share && <button className="btn-ghost" onClick={() => shareLink(link)}>Share</button>}
         </div>
         <p className="p-muted small">Or share your code: <strong>{code}</strong>. It counts when someone new signs up with it.</p>
       </section>
-      <dl className="p-tiles three">
+      <dl className="p-tiles">
         <div className="p-card">
           <dt>People referred</dt>
           <dd>{invited.reduce((sum, n) => sum + n, 0).toLocaleString('en-US')}</dd>
@@ -53,7 +57,7 @@ function Earnings() {
         {!commissions.length && <p className="p-muted">None yet. A commission appears here when someone in your {REFERRAL_PERCENTS.length} levels completes a purchase.</p>}
         {commissions.length > 0 && (
           <div className="p-card p-table-card">
-            <table className="p-table">
+            <table className="p-table p-labelled">
               <thead><tr><th>Date</th><th>Level</th><th className="num">Purchase</th><th className="num">Commission</th><th>Status</th></tr></thead>
               <tbody>
                 {commissions.map(({ level, currency, purchaseMinor, amountMinor, status, createdAt }, index) => {
@@ -99,11 +103,11 @@ export default function Referrals() {
     <>
       <h1>Invite. Build. Grow together.</h1>
       <p className="p-muted">Earn on qualifying purchases across {REFERRAL_PERCENTS.length} levels of referrals.</p>
-      <ol className="p-levels">
+      <ol className="p-card p-levels">
         {REFERRAL_PERCENTS.map((percent, index) => (
-          <li key={index} className="p-card">
-            <span>Level {index + 1}</span>
+          <li key={index}>
             <strong>{percent}%</strong>
+            <span>Level {index + 1}</span>
             <span>{LEVELS[index]}</span>
           </li>
         ))}

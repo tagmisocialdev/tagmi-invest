@@ -6,9 +6,9 @@ const STEPS = [
 
 export default function HowItWorks() {
   return (
-    <section className="how-section">
-      <h2 className="stats-heading">How it works</h2>
-      <ol className="how-grid">
+    <section className="section">
+      <h2>How it works</h2>
+      <ol className="how-list">
         {STEPS.map(([title, text], index) => (
           <li key={title}><span className="how-number" aria-hidden="true">{index + 1}</span><h3>{title}</h3><p>{text}</p></li>
         ))}

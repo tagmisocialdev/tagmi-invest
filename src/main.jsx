@@ -7,6 +7,7 @@ import './styles/controls.css'
 import './styles/portal.css'
 import { PortalLayout, RequireUser } from './components/Portal.jsx'
 import RouteEffects from './components/RouteEffects.jsx'
+import WhatsAppButton from './components/WhatsAppButton.jsx'
 import AuthProvider from './lib/AuthProvider.jsx'
 import { rememberReferral } from './lib/referral.js'
 import { ForgotPassword, Login, Register, ResetPassword } from './pages/Account.jsx'
@@ -39,6 +40,7 @@ createRoot(document.getElementById('root')).render(
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <WhatsAppButton />
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

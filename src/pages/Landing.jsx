@@ -10,7 +10,6 @@ import Navbar from '../components/landing/Navbar.jsx'
 import ReferralSection from '../components/landing/ReferralSection.jsx'
 import Stats from '../components/landing/Stats.jsx'
 import TickerBand from '../components/landing/TickerBand.jsx'
-import UsdtSection from '../components/landing/UsdtSection.jsx'
 import ValueProp from '../components/landing/ValueProp.jsx'
 import WhatYouGet from '../components/landing/WhatYouGet.jsx'
 
@@ -28,7 +27,6 @@ export default function Landing() {
       <InvestorDoc />
       <WhatYouGet />
       <DemoVideo />
-      <UsdtSection />
       <ReferralSection />
       <CallToAction />
       <Footer />

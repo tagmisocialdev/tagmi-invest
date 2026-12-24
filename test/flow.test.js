@@ -146,7 +146,7 @@ test('a failed attempt does not close the order', async () => {
 })
 
 test('the round cannot be oversold, and a late payment is flagged for a refund', async () => {
-  await start({ UNITS_SOLD_OFFLINE: '14990' })
+  await start({ UNITS_SOLD_OFFLINE: '149990' })
   const ada = await investor()
   const bola = await investor('Bola')
   const late = await buy(ada, 10)
@@ -163,7 +163,7 @@ test('the round cannot be oversold, and a late payment is flagged for a refund',
 })
 
 test('an unpaid order can only be resumed while units remain', async () => {
-  await start({ UNITS_SOLD_OFFLINE: '14990' })
+  await start({ UNITS_SOLD_OFFLINE: '149990' })
   const ada = await investor()
   const first = await buy(ada, 10)
   assert.equal((await ada('POST', `/orders/${first}/resume`)).status, 200)

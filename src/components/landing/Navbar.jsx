@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../lib/hooks.js'
+import Logo from '../Logo.jsx'
 
 const LINKS = [
   ['#about', 'Why TagMi'],
@@ -21,7 +22,7 @@ export default function Navbar() {
   const close = () => setOpen(false)
   return (
     <nav className="navbar" aria-label="Main">
-      <a href="#home" className="nav-logo" onClick={close}><span className="logo-mark">◎</span><span>TagMi</span></a>
+      <a href="#home" className="nav-logo" onClick={close}><Logo /></a>
       <ul id="nav-links" className={`nav-links${open ? ' open' : ''}`}>
         {LINKS.map(([href, label]) => <li key={href}><a href={href} onClick={close}>{label}</a></li>)}
         {referralsOpen && <li><Link to="/referrals" onClick={close}>Referrals</Link></li>}

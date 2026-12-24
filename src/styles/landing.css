@@ -81,13 +81,8 @@ a.btn-primary, a.btn-nav { text-decoration: none; }
 .nav-logo {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--white);
-  letter-spacing: -0.02em;
 }
-.logo-mark { color: var(--lime); font-size: 14px; }
+.logo { display: block; width: auto; height: 34px; }
 
 .nav-links {
   display: flex;

@@ -1,5 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAction, useAuth } from '../lib/hooks.js'
+import Logo from './Logo.jsx'
 
 export function Notice({ tone = 'error', children }) {
   return <div className={`p-notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>{children}</div>
@@ -11,7 +12,7 @@ export function PortalLayout() {
   return (
     <div className="portal">
       <header className="p-header">
-        <Link to="/" className="nav-logo p-logo"><span className="logo-mark">◎</span><span>TagMi</span></Link>
+        <Link to="/" className="nav-logo p-logo"><Logo /></Link>
         {user ? (
           <nav className="p-nav" aria-label="Investor">
             <NavLink to="/dashboard">Dashboard</NavLink>

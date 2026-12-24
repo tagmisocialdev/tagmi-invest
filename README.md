@@ -8,7 +8,7 @@ Landing page, investor accounts, Flutterwave payments and automatic share certif
 - `server/certificate/template.js`: the certificate artwork
 - `shared/offering.js`: unit price, units on sale, projection and referral rate, used by both sides
 
-Needs Node 22.13 or newer. Development and the tests use an embedded PostgreSQL (PGlite), so no database server is needed.
+Needs Node 26 (`nvm use` picks it up from `.nvmrc`). Development and the tests use an embedded PostgreSQL (PGlite), so no database server is needed.
 
 ## Run it
 

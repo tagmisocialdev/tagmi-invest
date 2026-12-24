@@ -8,7 +8,6 @@ const LINKS = [
   ['#calculator', 'Calculator'],
   ['#app', 'The App'],
   ['#investor-doc', 'Investor Doc'],
-  ['#usdt', 'Pay with USDT'],
 ]
 
 function AccountLink(props) {

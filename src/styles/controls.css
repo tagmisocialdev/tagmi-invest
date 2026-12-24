@@ -43,9 +43,6 @@
 .calc-outcome { font-size: 13px; color: #a3a3a3; line-height: 1.5; margin-top: 12px; }
 .calc-outcome strong { color: var(--white); }
 .calc-card .cc-footnote { margin-top: 14px; }
-.usdt-claim { margin-top: 14px; font-size: 13px; color: #a3a3a3; line-height: 1.6; }
-.usdt-claim a { color: var(--lime); }
-.qr-code { display: block; width: 168px; height: 168px; margin: 0 auto; }
 .calc-message { margin-top: 8px; }
 .calc-card .cc-slider-wrap { margin-top: 18px; }
 .calc-card .cc-result-amount { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -54,3 +51,17 @@
 .cc-slider::-webkit-slider-thumb { width: 22px; height: 22px; }
 .cc-slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--lime); cursor: pointer; }
 .stepper input[type]:focus-visible { outline: none; }
+
+/* Customer care, on every page */
+.whatsapp-button {
+  position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 90;
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 18px 10px 14px;
+  background: #25d366; color: #0b2e18; border-radius: 999px; font-size: 14px; font-weight: 700; text-decoration: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
+.whatsapp-button:hover { background: #20bd5a; }
+.whatsapp-button svg { width: 26px; height: 26px; flex-shrink: 0; }
+@media (max-width: 768px) {
+  .whatsapp-button { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); padding: 11px; }
+  .whatsapp-button span { display: none; }
+}

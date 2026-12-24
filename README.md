@@ -63,7 +63,11 @@ The first command exports the register. The second lists payments that need a re
 ## Shareholders' Agreement
 
 Off until a version is switched on. Then buyers must enter an address, read the agreement and accept it before paying, and
-each certificate comes with a personal PDF: the agreement they accepted, plus a page with only their own details.
+each certificate comes with a personal PDF: the agreement they accepted, with their details filled in, plus a page recording
+the acceptance.
+
+The gaps to fill are read-only form fields in the PDF named `investor_name`, `investor_address`, `share_class`,
+`share_count`, `amount_paid` and `accepted_on`. Any other field name is refused.
 
 The PDF is kept in the database, not in this public repository. A version can't be changed once added, so
 earlier investors keep the one they accepted. Export the final Word document as a PDF under 3 MB, then:

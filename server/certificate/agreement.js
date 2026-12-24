@@ -5,6 +5,7 @@ import { escapeXml } from './template.js'
 
 const [WIDTH, HEIGHT] = [595, 842] // A4 in points
 const VALUE_X = 220
+const date = timestamp => new Date(timestamp).toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', dateStyle: 'long' })
 const time = timestamp => `${new Date(timestamp).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', dateStyle: 'long', timeStyle: 'short' })} (Lagos time)`
 
 /** Breaks text to fit, cutting words too long for a line of their own. */
@@ -25,13 +26,50 @@ export function wrap(text, size, width) {
   return lines
 }
 
+const paid = order => `${formatMoney(order.amount_minor, order.currency)} ${order.currency}`
+
+/** The gaps in an agreement that are filled from the investor's order. Each is a form field with this name in the PDF. */
+export const AGREEMENT_FIELDS = {
+  investor_name: ({ certificate }) => certificate.holder_name,
+  investor_address: ({ order }) => order.address,
+  share_class: () => 'Ordinary',
+  share_count: ({ certificate }) => formatUnits(certificate.units, false),
+  amount_paid: ({ order }) => paid(order),
+  accepted_on: ({ order }) => date(order.created_at),
+}
+
+/** Draws text in a box, as large as fits up to 10pt. Drawn as an image so that every Latin letter prints. */
+function fieldPng(text, width, height) {
+  let size = 10
+  let lines = wrap(text, size, width)
+  while (size > 4 && lines.length * size * 1.2 > height) lines = wrap(text, size -= 0.5, width)
+  const body = lines.map((line, i) => `<text x="0" y="${size * (0.95 + i * 1.2)}">${escapeXml(line)}</text>`).join('')
+  return svgToPng(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="Arimo" font-size="${size}" fill="#111">${body}</svg>`,
+    Math.ceil(width * 4),
+  )
+}
+
+async function fillFields(pdf, details) {
+  const form = pdf.getForm()
+  for (const field of form.getFields()) {
+    const text = AGREEMENT_FIELDS[field.getName()](details)
+    for (const widget of field.acroField.getWidgets()) {
+      const { x, y, width, height } = widget.getRectangle()
+      const page = pdf.findPageForAnnotationRef(pdf.context.getObjectRef(widget.dict))
+      page.drawImage(await pdf.embedPng(fieldPng(text, width, height)), { x, y, width, height })
+    }
+    form.removeField(field)
+  }
+}
+
 function recordSvg({ certificate, order, agreement }) {
   const rows = [
     ['Full name', certificate.holder_name],
     ['Address', order.address],
     ['Class of shares', 'Ordinary shares'],
     ['Number of shares', `${formatUnits(certificate.units, false)} (${formatEquity(certificate.units)} of the company)`],
-    ['Total consideration paid', `${formatMoney(order.amount_minor, order.currency)} ${order.currency}`],
+    ['Total consideration paid', paid(order)],
     ['Share certificate', `No. ${certificate.number}`],
     ['Agreement accepted', time(order.created_at)],
     ['Shares issued', time(certificate.issued_at)],
@@ -68,9 +106,10 @@ function recordSvg({ certificate, order, agreement }) {
 
 export const renderRecord = (details, width) => svgToPng(recordSvg(details), width)
 
-/** The agreement exactly as accepted, followed by a page with this investor's own details. */
+/** The agreement as accepted, with its gaps filled in for this investor, followed by a page recording the acceptance. */
 export async function renderAgreement(details) {
   const pdf = await PDFDocument.load(details.agreement.pdf)
+  await fillFields(pdf, details)
   const image = await pdf.embedPng(renderRecord(details, 1654))
   pdf.addPage([WIDTH, HEIGHT]).drawImage(image, { x: 0, y: 0, width: WIDTH, height: HEIGHT })
   return Buffer.from(await pdf.save())

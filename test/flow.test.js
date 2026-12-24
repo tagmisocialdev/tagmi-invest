@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, mock, test } from 'node:test'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFName } from 'pdf-lib'
 import { createAgreements } from '../server/agreements.js'
 import { createApp } from '../server/app.js'
+import { AGREEMENT_FIELDS } from '../server/certificate/agreement.js'
 import { loadConfig } from '../server/config.js'
 import { migrate, openDatabase } from '../server/db.js'
 import { createFakeFlutterwave } from './fake-flutterwave.js'
@@ -296,9 +297,10 @@ test('a database from before cancelling is upgraded', async () => {
   await old.close()
 })
 
-async function agreementPdf(pages) {
+async function agreementPdf(pages, fields = []) {
   const pdf = await PDFDocument.create()
   for (let i = 0; i < pages; i++) pdf.addPage()
+  for (const name of fields) pdf.getForm().createTextField(name).addToPage(pdf.getPage(0), { x: 50, y: 500, width: 90, height: 80 })
   return Buffer.from(await pdf.save())
 }
 const pageCount = async bytes => (await PDFDocument.load(bytes)).getPageCount()
@@ -339,6 +341,20 @@ test('buyers accept the current agreement before paying and keep the version the
   const eve = await investor('Eve')
   assert.equal((await eve('GET', '/agreements/15.pdf')).status, 404)
   assert.equal((await eve('POST', '/orders', order(1, { address: ADDRESS, agreementVersion: 'v1' }))).status, 409)
+})
+
+test('the gaps in an agreement are filled in for the investor', async () => {
+  const agreements = createAgreements(db)
+  await assert.rejects(agreements.add('v1', await agreementPdf(1, ['investor_nam'])), /can't be filled: investor_nam/)
+  const fields = Object.keys(AGREEMENT_FIELDS)
+  assert.deepEqual(await agreements.add('v1', await agreementPdf(1, fields)), fields)
+  await agreements.activate('v1')
+  const ada = await investor()
+  await webhook(fake.pay(await buy(ada, 3, { address: ADDRESS, agreementVersion: 'v1' })))
+  const pdf = await PDFDocument.load((await ada('GET', '/agreements/15.pdf')).body)
+  assert.equal(pdf.getPageCount(), 2)
+  assert.equal(pdf.getForm().getFields().length, 0)
+  assert.equal(pdf.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length, fields.length)
 })
 
 test('an agreement version cannot be replaced, and only real PDFs are accepted', async () => {

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, mock, test } from 'node:test'
+import { PDFDocument } from 'pdf-lib'
+import { createAgreements } from '../server/agreements.js'
 import { createApp } from '../server/app.js'
 import { loadConfig } from '../server/config.js'
 import { migrate, openDatabase } from '../server/db.js'
@@ -20,7 +22,7 @@ const listen = target => new Promise(resolve => {
 async function start(overrides = {}) {
   server?.close()
   // TEST_DATABASE_URL runs the suite on a real PostgreSQL server. Its tables are emptied first.
-  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits RESTART IDENTITY CASCADE')
+  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits, agreements RESTART IDENTITY CASCADE')
   const config = loadConfig({
     FLW_SECRET_KEY: 'key', FLW_WEBHOOK_HASH: HASH, FLW_BASE_URL: fakeUrl, USD_NGN_RATE: '1500', FIRST_CERTIFICATE_NUMBER: '15', ...overrides,
   })
@@ -292,6 +294,65 @@ test('a database from before cancelling is upgraded', async () => {
   assert.equal(await old.run("UPDATE orders SET status = 'cancelled'"), 1)
   await assert.rejects(old.run("UPDATE orders SET status = 'nonsense'"))
   await old.close()
+})
+
+async function agreementPdf(pages) {
+  const pdf = await PDFDocument.create()
+  for (let i = 0; i < pages; i++) pdf.addPage()
+  return Buffer.from(await pdf.save())
+}
+const pageCount = async bytes => (await PDFDocument.load(bytes)).getPageCount()
+const ADDRESS = '12 Ọba Akran Avenue, Ikeja, Lagos, Nigeria'
+
+test('with no agreement switched on, checkout does not ask for one', async () => {
+  await createAgreements(db).add('v1', await agreementPdf(2)) // added but off
+  const ada = await investor()
+  assert.equal((await ada('GET', '/offering')).body.agreement, null)
+  await webhook(fake.pay(await buy(ada, 1)))
+  assert.equal((await ada('GET', '/dashboard')).body.certificates[0].hasAgreement, false)
+  assert.equal((await ada('GET', '/agreements/current.pdf')).status, 404)
+  assert.equal((await ada('GET', '/agreements/15.pdf')).status, 404)
+})
+
+test('buyers accept the current agreement before paying and keep the version they accepted', async () => {
+  const agreements = createAgreements(db)
+  await agreements.add('v1', await agreementPdf(2))
+  await agreements.activate('v1')
+  const ada = await investor()
+  assert.deepEqual((await ada('GET', '/offering')).body.agreement, { version: 'v1' })
+  assert.equal(await pageCount((await ada('GET', '/agreements/current.pdf')).body), 2)
+  assert.equal((await client()('GET', '/agreements/current.pdf')).status, 401)
+
+  assert.equal((await ada('POST', '/orders', order(1))).status, 409)
+  assert.equal((await ada('POST', '/orders', order(1, { address: ADDRESS, agreementVersion: 'v0' }))).status, 409)
+  for (const address of [undefined, 'short', '<script>alert(1)</script>', 'x'.repeat(201)]) {
+    assert.equal((await ada('POST', '/orders', order(1, { address, agreementVersion: 'v1' }))).status, 400)
+  }
+  const txRef = await buy(ada, 1, { address: ADDRESS, agreementVersion: 'v1' })
+  assert.equal((await ada('GET', '/agreements/15.pdf')).status, 404) // not paid yet
+
+  await agreements.add('v2', await agreementPdf(5))
+  await agreements.activate('v2')
+  await webhook(fake.pay(txRef))
+  assert.equal((await ada('GET', '/dashboard')).body.certificates[0].hasAgreement, true)
+  assert.equal(await pageCount((await ada('GET', '/agreements/15.pdf')).body), 3) // v1 and the record page
+  const eve = await investor('Eve')
+  assert.equal((await eve('GET', '/agreements/15.pdf')).status, 404)
+  assert.equal((await eve('POST', '/orders', order(1, { address: ADDRESS, agreementVersion: 'v1' }))).status, 409)
+})
+
+test('an agreement version cannot be replaced, and only real PDFs are accepted', async () => {
+  const agreements = createAgreements(db)
+  const first = await agreementPdf(1)
+  await agreements.add('v1', first)
+  await assert.rejects(agreements.add('v1', await agreementPdf(2)), /already exists/)
+  await assert.rejects(agreements.add('v2', Buffer.from('not a pdf')), /not a PDF/)
+  await agreements.activate('v1')
+  await assert.rejects(agreements.activate('missing'), /no version/)
+  assert.deepEqual(await agreements.current(), { version: 'v1' }) // a failed switch changes nothing
+  await agreements.activate(null)
+  assert.equal(await agreements.current(), null)
+  assert.deepEqual(Buffer.from((await agreements.find('v1')).pdf), first)
 })
 
 test('log in, log out, reset password and cross-site protection', async () => {

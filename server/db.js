@@ -62,6 +62,19 @@ const SCHEMA = `
         ADD CONSTRAINT orders_status_check CHECK (status IN ('pending','paid','review','expired','failed','cancelled'));
     END IF;
   END $$;
+  -- Each version of the Shareholders' Agreement. Buyers accept the active one, if there is one.
+  CREATE TABLE IF NOT EXISTS agreements (
+    version TEXT PRIMARY KEY,
+    pdf BYTEA NOT NULL,
+    sha256 TEXT NOT NULL,
+    active BOOLEAN NOT NULL,
+    added_at BIGINT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS agreements_one_active ON agreements(active) WHERE active;
+  -- Set when the buyer accepted an agreement, which happens as the order is created.
+  ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS address TEXT,
+    ADD COLUMN IF NOT EXISTS agreement_version TEXT REFERENCES agreements(version);
   CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at);
   CREATE INDEX IF NOT EXISTS orders_by_status ON orders(status, created_at);
 

@@ -15,15 +15,16 @@ const FONTS = {
   ],
 }
 
-function measure(text, size) {
+export function measure(text, size) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="100"><text x="5" y="60" font-family="Arimo" font-size="${size}">${text}</text></svg>`
   return new Resvg(svg, { font: FONTS }).getBBox()?.width ?? 0
 }
 
+export const svgToPng = (svg, width) => new Resvg(svg, { font: FONTS, fitTo: { mode: 'width', value: width } }).render().asPng()
+
 /** Certificates are drawn from the stored record each time, so a number always yields the same one. */
 export function renderPng(certificate, width) {
-  const svg = certificateSvg(certificate, measure)
-  return new Resvg(svg, { font: FONTS, fitTo: { mode: 'width', value: width } }).render().asPng()
+  return svgToPng(certificateSvg(certificate, measure), width)
 }
 
 export async function renderPdf(certificate) {

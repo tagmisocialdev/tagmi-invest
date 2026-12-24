@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { INVESTOR_UNITS, MAX_UNITS_PER_ORDER, costMinor, parseUnits, priceAt } from '../shared/offering.js'
+import { cleanAddress } from './agreements.js'
 import { cleanName } from './auth.js'
 import { lockStock } from './db.js'
 import { HttpError } from './errors.js'
@@ -7,7 +8,7 @@ import { HttpError } from './errors.js'
 const HOLD_MS = 30 * 60 * 1000
 const EXPIRE_MS = 72 * 60 * 60 * 1000
 
-export function createOrders({ db, config, flutterwave, mailer, referrals }) {
+export function createOrders({ db, config, flutterwave, mailer, referrals, agreements }) {
   const getOrder = (q, txRef) => q.one('SELECT * FROM orders WHERE tx_ref = $1', [txRef])
 
   async function unitsSold(q) {
@@ -44,6 +45,11 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
     if (!Object.hasOwn(config.rates, String(body.currency))) throw new HttpError(400, 'Choose a supported currency.')
     if (body.accepted !== true) throw new HttpError(400, 'Please confirm the investment statement first.')
     const holderName = cleanName(body.holderName)
+    const agreement = await agreements.current()
+    if (agreement && body.agreementVersion !== agreement.version) {
+      throw new HttpError(409, 'Please read and accept the current Shareholders’ Agreement first.')
+    }
+    const address = agreement ? cleanAddress(body.address) : null
     const { currency } = body
     const priceCents = priceAt()
     const amountMinor = costMinor(units, currency, config.rates, priceCents)
@@ -58,9 +64,10 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
       await releaseHolds(tx, user.id)
       await requireAvailable(tx, units)
       await tx.run(
-        `INSERT INTO orders (tx_ref, user_id, holder_name, units, price_usd_cents, currency, amount_minor, status, held_until, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9)`,
-        [txRef, user.id, holderName, units, priceCents, currency, amountMinor, now + HOLD_MS, now],
+        `INSERT INTO orders (tx_ref, user_id, holder_name, units, price_usd_cents, currency, amount_minor, status, held_until, created_at,
+           address, agreement_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $10, $11)`,
+        [txRef, user.id, holderName, units, priceCents, currency, amountMinor, now + HOLD_MS, now, address, agreement?.version ?? null],
       )
     })
 
@@ -253,12 +260,17 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
       status: order.status,
       createdAt: order.created_at,
       certificateNumber: certificate?.number ?? null,
+      hasAgreement: order.agreement_version !== null,
     }
   }
 
   async function dashboard(user) {
     const orders = await db.query('SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC', [user.id])
-    const certificates = await db.query('SELECT * FROM certificates WHERE user_id = $1 ORDER BY number DESC', [user.id])
+    const certificates = await db.query(
+      `SELECT c.*, o.agreement_version FROM certificates c JOIN orders o ON o.tx_ref = c.tx_ref
+       WHERE c.user_id = $1 ORDER BY c.number DESC`,
+      [user.id],
+    )
     const paid = orders.filter(order => order.status === 'paid')
     return {
       units: paid.reduce((sum, order) => sum + order.units, 0),
@@ -266,6 +278,7 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
       orders: await Promise.all(orders.map(publicOrder)),
       certificates: certificates.map(c => ({
         number: c.number, holderName: c.holder_name, units: c.units, issuedAt: c.issued_at, isTest: c.is_test,
+        hasAgreement: c.agreement_version !== null,
       })),
       supportEmail: config.supportEmail,
     }
@@ -281,12 +294,20 @@ export function createOrders({ db, config, flutterwave, mailer, referrals }) {
         unitsAvailable: await unitsAvailable(db),
         paymentsOpen: flutterwave.configured,
         testPayments: config.testPayments,
+        agreement: await agreements.current(),
       }
     },
     async certificateFor(user, number) {
       const certificate = await db.one('SELECT * FROM certificates WHERE number = $1 AND user_id = $2', [number, user.id])
       if (!certificate) throw new HttpError(404, 'Certificate not found.')
       return certificate
+    },
+    /** What an investor accepted, with the certificate it led to. */
+    async agreementFor(user, number) {
+      const certificate = await this.certificateFor(user, number)
+      const order = await getOrder(db, certificate.tx_ref)
+      if (!order.agreement_version) throw new HttpError(404, 'There is no agreement for this certificate.')
+      return { certificate, order, agreement: await agreements.find(order.agreement_version) }
     },
   }
 }

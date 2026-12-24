@@ -85,7 +85,7 @@ function OrderTable({ orders, reload }) {
   )
 }
 
-function Certificate({ certificate: { number, holderName, units, issuedAt, isTest } }) {
+function Certificate({ certificate: { number, holderName, units, issuedAt, isTest, hasAgreement } }) {
   return (
     <article className="p-card p-cert">
       <a href={`/api/certificates/${number}.png`} target="_blank" rel="noopener noreferrer">
@@ -96,7 +96,10 @@ function Certificate({ certificate: { number, holderName, units, issuedAt, isTes
           <h3>Certificate No. {number}{isTest && ' (test)'}</h3>
           <p className="p-muted small">{holderName} · {formatUnits(units, false)} {units === 1 ? 'share' : 'shares'} · {formatDate(issuedAt)}</p>
         </div>
-        <a className="btn-ghost" href={`/api/certificates/${number}.pdf`}>Download PDF</a>
+        <div className="p-cert-links">
+          {hasAgreement && <a className="btn-ghost" href={`/api/agreements/${number}.pdf`}>Agreement</a>}
+          <a className="btn-ghost" href={`/api/certificates/${number}.pdf`}>Download PDF</a>
+        </div>
       </div>
     </article>
   )

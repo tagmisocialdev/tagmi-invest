@@ -60,6 +60,23 @@ These commands use `DATABASE_URL` from `.env`. For UAT, the connection string is
 
 The first command exports the register. The second lists payments that need a refund or a manual fix.
 
+## Shareholders' Agreement
+
+Off until a version is switched on. Then buyers must enter an address, read the agreement and accept it before paying, and
+each certificate comes with a personal PDF: the agreement they accepted, plus a page with only their own details.
+
+The PDF is kept in the database, not in this public repository. A version can't be changed once added, so
+earlier investors keep the one they accepted. Export the final Word document as a PDF under 3 MB, then:
+
+```bash
+npm run agreement -- add final-agreement.pdf 2027-01-15
+npm run agreement -- on 2027-01-15
+npm run agreement -- off
+npm run agreement
+```
+
+`add` stores a version without using it, `on` asks buyers to accept it, `off` stops asking, and the last lists the versions.
+
 ## Changing the unit price
 
 The price is $5 until the end of 31 December 2026 (Lagos time), then $10. The switch is automatic.

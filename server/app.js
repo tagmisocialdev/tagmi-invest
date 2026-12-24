@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
+import { createAgreements } from './agreements.js'
 import { createAuth } from './auth.js'
+import { renderAgreement } from './certificate/agreement.js'
 import { renderPdf, renderPng } from './certificate/render.js'
 import { HttpError } from './errors.js'
 import { createFlutterwave } from './flutterwave.js'
@@ -23,7 +25,8 @@ export function createApp({ config, db }) {
   const mailer = createMailer(config)
   const referrals = createReferrals({ db, config })
   const auth = createAuth({ db, config, mailer, referrals })
-  const orders = createOrders({ db, config, flutterwave, mailer, referrals })
+  const agreements = createAgreements(db)
+  const orders = createOrders({ db, config, flutterwave, mailer, referrals, agreements })
 
   const app = express()
   app.set('trust proxy', config.trustProxy)
@@ -134,6 +137,21 @@ export function createApp({ config, db }) {
     } else {
       res.type('png').send(renderPng(certificate, 1440))
     }
+  })
+
+  // Everyone buying reads the same current version. A shareholder's own copy adds their details to the one they accepted.
+  api.get('/agreements/current.pdf', limit(60, 15), requireUser, async (req, res) => {
+    const current = await agreements.current()
+    if (!current) throw new HttpError(404, 'There is no agreement to show.')
+    res.set('Content-Disposition', 'inline; filename="tagmi-shareholders-agreement.pdf"')
+    res.type('pdf').send(Buffer.from((await agreements.find(current.version)).pdf))
+  })
+  api.get('/agreements/:file', limit(60, 15), requireUser, async (req, res) => {
+    const match = /^(\d{1,9})\.pdf$/.exec(req.params.file)
+    if (!match) throw new HttpError(404, 'Agreement not found.')
+    const details = await orders.agreementFor(req.user, Number(match[1]))
+    res.attachment(`tagmi-shareholders-agreement-${match[1]}.pdf`)
+    res.type('pdf').send(await renderAgreement(details))
   })
 
   api.use(() => { throw new HttpError(404, 'Not found.') })

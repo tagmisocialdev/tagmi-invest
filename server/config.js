@@ -1,20 +1,33 @@
+/** Its problems name settings but never include their values, so they are safe to show. */
+export class ConfigError extends Error {
+  constructor(problems) {
+    super(`Invalid configuration:\n- ${problems.join('\n- ')}`)
+    this.name = 'ConfigError'
+    this.problems = problems
+  }
+}
+
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production'
+  // Collected rather than thrown one by one, so everything can be fixed in one go.
+  const problems = []
   const number = (key, fallback) => {
     const raw = env[key]
     if (raw === undefined || raw === '') return fallback
     const value = Number(raw)
-    if (!Number.isFinite(value) || value < 0) throw new Error(`${key} must be a non-negative number`)
-    return value
+    if (Number.isFinite(value) && value >= 0) return value
+    problems.push(`${key} must be a non-negative number`)
+    return fallback
   }
   const integer = (key, fallback) => {
     const value = number(key, fallback)
-    if (value !== null && !Number.isInteger(value)) throw new Error(`${key} must be a whole number`)
-    return value
+    if (value === null || Number.isInteger(value)) return value
+    problems.push(`${key} must be a whole number`)
+    return fallback
   }
 
   const flag = key => {
-    if (!['', 'true', 'false', undefined].includes(env[key])) throw new Error(`${key} must be true or false`)
+    if (!['', 'true', 'false', undefined].includes(env[key])) problems.push(`${key} must be true or false`)
     return env[key] === 'true'
   }
 
@@ -45,7 +58,6 @@ export function loadConfig(env = process.env) {
   config.testPayments = Boolean(env.FLW_BASE_URL) || /TEST/i.test(config.flutterwave.secretKey)
 
   if (production) {
-    const problems = []
     if (!config.appUrl.startsWith('https://')) problems.push('APP_URL must be the public https:// address')
     if (!config.flutterwave.secretKey) problems.push('FLW_SECRET_KEY is required')
     if (!config.flutterwave.webhookHash) problems.push('FLW_WEBHOOK_HASH is required')
@@ -53,10 +65,10 @@ export function loadConfig(env = process.env) {
     if (env.VERCEL && !config.cronSecret) problems.push('CRON_SECRET is required on Vercel, for the payment check that runs on a schedule')
     if (env.FLW_BASE_URL) problems.push('FLW_BASE_URL is for local testing only')
     // These two depend on certificates issued by hand, so there is no safe default.
-    if (!config.firstCertificateNumber) problems.push('FIRST_CERTIFICATE_NUMBER is required (one more than the last number already issued)')
+    if (!env.FIRST_CERTIFICATE_NUMBER || Number(env.FIRST_CERTIFICATE_NUMBER) === 0) problems.push('FIRST_CERTIFICATE_NUMBER is required (one more than the last number already issued)')
     if (!env.UNITS_SOLD_OFFLINE) problems.push('UNITS_SOLD_OFFLINE is required (use 0 if none)')
-    if (problems.length) throw new Error(`Invalid configuration:\n- ${problems.join('\n- ')}`)
   }
+  if (problems.length) throw new ConfigError(problems)
   config.firstCertificateNumber ||= 1
   return config
 }

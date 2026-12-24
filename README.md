@@ -33,6 +33,8 @@ With Flutterwave test keys, copy `.env.example` to `.env`, fill in the Flutterwa
 4. Deploy. `vercel.json` serves the site from `dist/`, runs `/api` as one function in San Francisco (next to the
    DigitalOcean database) and checks unconfirmed payments once a day. On a Vercel Pro plan, change the cron schedule
    in `vercel.json` to `*/5 * * * *`; the Hobby plan only allows daily jobs.
+5. Open `/api/offering` on the site. If a setting is missing or invalid it answers 503 and `reason` names it; for
+   "startup failed", see the project's logs on Vercel.
 
 Start live with an empty database, because test purchases use up units and certificate numbers.
 Back up the database: it is the shareholder register. DigitalOcean takes daily backups of managed databases.

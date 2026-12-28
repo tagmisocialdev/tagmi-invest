@@ -7,6 +7,7 @@ import { useApi, useAuth, useCopy } from '../lib/hooks.js'
 
 const EXAMPLES = [['NGN', 5_000], ['NGN', 50_000], ['NGN', 100_000], ['USD', 5], ['USD', 100]]
 const RULES = [
+  'You get your referral link after your first purchase of TagMi units.',
   `Commissions go ${REFERRAL_PERCENTS.length} levels deep and stop there.`,
   'Commissions apply only to verified, completed and eligible purchases.',
   'Refunds, cancelled or reversed purchases do not qualify.',
@@ -36,7 +37,14 @@ function Earnings() {
   const { username, code, link, invited, balances, paidOut, commissions, withdrawals } = data
   return (
     <>
-      <section className="p-card">
+      {!code && (
+        <section className="p-card p-welcome">
+          <h2>Buy units to get your referral link</h2>
+          <p className="p-muted">Your link appears here as soon as your first purchase is confirmed.</p>
+          <Link to="/invest" className="btn-primary lg">Buy units</Link>
+        </section>
+      )}
+      {code && <section className="p-card">
         <h2>Your referral link</h2>
         <div className="p-share">
           <input aria-label="Your referral link" value={link} readOnly onFocus={event => event.target.select()} />
@@ -45,7 +53,7 @@ function Earnings() {
         </div>
         <p className="p-muted small">Or share your code: <strong>{code}</strong>. It counts when someone new signs up with it.</p>
         {!username && <ChooseUsername onDone={reload} />}
-      </section>
+      </section>}
       <dl className="p-tiles">
         <div className="p-card">
           <dt>People referred</dt>
@@ -91,7 +99,7 @@ function Join() {
   return (
     <section className="p-card p-welcome">
       <h2>Get your referral link</h2>
-      <p className="p-muted">Every TagMi account comes with one.</p>
+      <p className="p-muted">Create an account and buy your first units. Your link is ready as soon as the purchase is confirmed.</p>
       <div className="p-unfinished-actions">
         <Link to="/register" state={state} className="btn-primary">Create an account</Link>
         <Link to="/login" state={state} className="btn-ghost">Log in</Link>

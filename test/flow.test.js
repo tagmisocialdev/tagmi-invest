@@ -73,6 +73,16 @@ async function investor(name = 'Ada Obi', referralCode) {
   return call
 }
 
+/** Gives someone a past purchase, which is what makes their referral code work, without paying any commission. */
+async function hasBought(call) {
+  await db.run(
+    `INSERT INTO orders (tx_ref, user_id, holder_name, units, price_usd_cents, currency, amount_minor, status, held_until, created_at)
+     SELECT 'past-' || id, id, name, 1, 500, 'USD', 500, 'paid', 0, 1 FROM users WHERE email = $1`,
+    [call.email],
+  )
+  return call
+}
+
 const order = (units, extra = {}) => ({
   units, currency: 'USD', holderName: 'Ada Obi', accepted: true, expectedAmountMinor: units * 500, ...extra,
 })
@@ -394,8 +404,10 @@ test('log in, log out, reset password and cross-site protection', async () => {
 test('referrers earn 10%, 7% and 3% over three levels, and nobody above that earns', async () => {
   await start({ REFERRALS_ENABLED: 'true' })
   const referrals = async call => (await call('GET', '/referrals')).body
-  const line = [await investor('Ada Obi')]
-  for (const name of ['Bola', 'Chi', 'Dayo', 'Efe']) line.push(await investor(name, (await referrals(line.at(-1))).code.toLowerCase()))
+  const line = [await hasBought(await investor('Ada Obi'))]
+  for (const name of ['Bola', 'Chi', 'Dayo', 'Efe']) {
+    line.push(await hasBought(await investor(name, (await referrals(line.at(-1))).code.toLowerCase())))
+  }
   const [ada, bola, chi, dayo, efe] = line
   const due = () => Promise.all(line.map(async call => (await referrals(call)).balances))
 
@@ -464,7 +476,7 @@ async function protect(call) {
 
 /** Someone with this much commission in US cents, earned from one purchase. */
 async function earner(usdCents) {
-  const ada = await investor()
+  const ada = await hasBought(await investor())
   const bola = await investor('Bola', (await ada('GET', '/referrals')).body.code)
   await webhook(fake.pay(await buy(bola, usdCents / 50)))
   assert.deepEqual(await balances(ada), { USD: usdCents })
@@ -540,7 +552,7 @@ test('a username is unique, fixed once chosen, and works as a referral code', as
   }
   for (const reserved of ['tagmi', 'TagMi_Support', 'admin']) assert.equal((await signUp('u4@example.com', reserved)).status, 409)
 
-  const bola = await investor('Bola')
+  const bola = await hasBought(await investor('Bola'))
   const { code: first } = (await bola('GET', '/referrals')).body
   const rival = await investor('Eve')
   assert.equal((await bola('POST', '/username', { username: 'ada_obi' })).status, 409)
@@ -555,10 +567,42 @@ test('a username is unique, fixed once chosen, and works as a referral code', as
   assert.deepEqual((await bola('GET', '/referrals')).body.invited, [2, 0, 0])
 })
 
+test('a referral code works only after its owner has bought units', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const ada = await investor()
+  assert.equal((await ada('POST', '/username', { username: 'ada_obi' })).status, 200)
+  const { referral_code: first } = await db.one('SELECT referral_code FROM users')
+  const signUp = referralCode => client()('POST', '/register', { name: 'Bola', email: `bola${people++}@example.com`, password: PASSWORD, referralCode })
+  const locked = async () => {
+    const { code, link } = (await ada('GET', '/referrals')).body
+    assert.deepEqual([code, link], [null, null])
+    for (const code of ['ada_obi', first]) assert.match((await signUp(code)).body.error, /not active yet/)
+  }
+  await locked()
+  const txRef = await buy(ada, 1)
+  await locked() // ordered but not paid
+  await db.run("INSERT INTO allocations (user_id, units, reason, added_by, created_at) VALUES (1, 500, 'Marketing', 1, 1)")
+  await locked() // given, not bought
+  await webhook(fake.pay(txRef))
+  assert.equal((await ada('GET', '/referrals')).body.code, 'ada_obi')
+  assert.equal((await signUp('ada_obi')).status, 201)
+  assert.equal((await signUp(first)).status, 201)
+})
+
+test('someone who referred people before the rule keeps earning from them', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const ada = await investor()
+  const bola = await investor('Bola')
+  await db.run('UPDATE users SET referred_by = 1 WHERE email = $1', [bola.email])
+  await webhook(fake.pay(await buy(bola, 20)))
+  const { code, balances: earned, invited } = (await ada('GET', '/referrals')).body
+  assert.deepEqual([code, earned, invited], [null, { USD: 1_000 }, [1, 0, 0]])
+})
+
 test('referral earnings buy units, once, and earn nobody a commission', async () => {
   await start({ REFERRALS_ENABLED: 'true' })
-  const top = await investor('Top')
-  const ada = await investor('Ada Obi', (await top('GET', '/referrals')).body.code)
+  const top = await hasBought(await investor('Top'))
+  const ada = await hasBought(await investor('Ada Obi', (await top('GET', '/referrals')).body.code))
   const bola = await investor('Bola', (await ada('GET', '/referrals')).body.code)
   await webhook(fake.pay(await buy(bola, 20))) // $100: $10 for Ada, $7 for Top
   const pay = { payWith: 'earnings' }
@@ -569,7 +613,7 @@ test('referral earnings buy units, once, and earn nobody a commission', async ()
   const results = await Promise.all([ada('POST', '/orders', order(2, pay)), ada('POST', '/orders', order(2, pay))])
   assert.deepEqual(results.map(r => r.status).sort(), [201, 409])
   const dashboard = (await ada('GET', '/dashboard')).body
-  assert.equal(dashboard.units, 2)
+  assert.equal(dashboard.units, 3)
   assert.equal(dashboard.certificates.length, 1)
   assert.equal(dashboard.orders[0].paidWithEarnings, true)
   const { txRef } = results.find(r => r.status === 201).body

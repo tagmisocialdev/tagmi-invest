@@ -41,6 +41,7 @@ createRoot(document.getElementById('root')).render(
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/invest" element={<Invest />} />
                 <Route path="/admin" element={<Admin />} />
+                <Route path="/admin/equity" element={<Admin page="equity" />} />
                 <Route path="/security" element={<Security />} />
                 <Route path="/payment/callback" element={<PaymentCallback />} />
               </Route>

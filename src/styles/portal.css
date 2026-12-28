@@ -250,3 +250,9 @@
 .p-request dt { flex-shrink: 0; }
 .p-request form { display: grid; gap: 14px; }
 .p-copy { min-height: 40px; margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--lime); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.p-subnav { margin: 16px 0 18px; }
+.p-subnav a { display: inline-flex; align-items: center; min-height: 44px; padding: 7px 18px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.p-subnav a.active { background: var(--white); color: #111; }
+.p-admin-form { margin: 0; }
+.p-admin-form dd { text-align: right; overflow-wrap: anywhere; }
+.p-admin-form .p-earn-actions { margin: 0; }

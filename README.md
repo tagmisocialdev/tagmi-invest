@@ -60,6 +60,17 @@ These commands use `DATABASE_URL` from `.env`. For UAT, the connection string is
 
 The first command exports the register. The second lists payments that need a refund or a manual fix.
 
+## Equity for people who didn't buy it
+
+Admins can give units to anyone with an account, such as a marketer, at `/admin/equity`, and remove them again. The units show
+on that person's dashboard. They come out of the 850,000 that are not for the public, so the units on sale don't change, and they
+have no share certificate because they can be removed. Bought units can't be removed there.
+Every addition and removal is kept with who did it and why:
+
+```bash
+npm run -s shareholders -- --allocations
+```
+
 ## Shareholders' Agreement
 
 Off until a version is switched on. Then buyers must enter an address, read the agreement and accept it before paying, and

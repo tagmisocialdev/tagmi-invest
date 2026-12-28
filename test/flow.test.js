@@ -25,7 +25,7 @@ const listen = target => new Promise(resolve => {
 async function start(overrides = {}) {
   server?.close()
   // TEST_DATABASE_URL runs the suite on a real PostgreSQL server. Its tables are emptied first.
-  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits, agreements, withdrawals, recovery_codes RESTART IDENTITY CASCADE')
+  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits, agreements, withdrawals, recovery_codes, allocations RESTART IDENTITY CASCADE')
   const config = loadConfig({
     FLW_SECRET_KEY: 'key', FLW_WEBHOOK_HASH: HASH, FLW_BASE_URL: fakeUrl, USD_NGN_RATE: '1500', FIRST_CERTIFICATE_NUMBER: '15', ...overrides,
   })
@@ -659,6 +659,47 @@ test('only a protected admin can see and close withdrawals', async () => {
   const [closed] = (await list(boss)).body.withdrawals
   assert.deepEqual([closed.status, closed.handledBy], ['paid', 'Boss'])
   assert.deepEqual(await balances(ada), { USD: 2_000 })
+})
+
+test('an admin can give equity and take it back, without touching units that were bought', async () => {
+  const ada = await investor()
+  await webhook(fake.pay(await buy(ada, 5)))
+  const boss = await investor('Boss')
+  const give = (call, extra, path = '') => call('POST', `/admin/allocations${path}`, { email: ada.email, units: 500, reason: 'Marketing', ...extra })
+  assert.equal((await give(client())).status, 401)
+  for (const call of [ada, boss]) {
+    assert.equal((await give(call)).status, 404)
+    assert.equal((await call('GET', '/admin/allocations')).status, 404)
+    assert.equal((await call('POST', '/admin/allocations/1/remove', { reason: 'Left' })).status, 404)
+  }
+  await db.run('UPDATE users SET is_admin = TRUE WHERE email = $1', [boss.email])
+  assert.equal((await give(boss)).status, 403) // no authenticator yet
+  await protect(boss)
+
+  for (const extra of [{ units: 0 }, { units: -5 }, { units: 1.5 }, { units: '500' }, { reason: '' }, { email: 'nonsense' }]) {
+    assert.equal((await give(boss, extra)).status, 400, JSON.stringify(extra))
+  }
+  assert.equal((await give(boss, { email: 'nobody@example.com' })).status, 404)
+  const onSale = (await ada('GET', '/offering')).body.unitsAvailable
+  assert.deepEqual((await give(boss, { email: ada.email.toUpperCase() }, '/preview')).body, { name: 'Ada Obi', email: ada.email })
+  assert.equal((await ada('GET', '/dashboard')).body.units, 5) // a preview changes nothing
+  assert.equal((await give(boss)).status, 201)
+  assert.equal((await ada('GET', '/offering')).body.unitsAvailable, onSale)
+  const both = await Promise.all([give(boss, { units: 500_000 }), give(boss, { units: 500_000 })])
+  assert.deepEqual(both.map(r => r.status).sort(), [201, 409]) // 850,000 is all there is to give
+
+  const held = (await ada('GET', '/dashboard')).body
+  assert.equal(held.units, 500_505)
+  assert.equal(held.investedUsdCents, 2_500)
+  assert.equal(held.certificates.length, 1)
+  assert.equal((await boss('POST', '/admin/allocations/2/remove', { reason: '' })).status, 400)
+  assert.equal((await boss('POST', '/admin/allocations/2/remove', { reason: 'Left the team' })).status, 200)
+  assert.equal((await boss('POST', '/admin/allocations/2/remove', { reason: 'Left the team' })).status, 409)
+  assert.equal((await boss('POST', '/admin/allocations/99/remove', { reason: 'Left the team' })).status, 409)
+  assert.equal((await ada('GET', '/dashboard')).body.units, 505)
+  const { allocations, unitsAvailable } = (await boss('GET', '/admin/allocations')).body
+  assert.equal(unitsAvailable, 849_500)
+  assert.deepEqual(allocations.map(a => [a.units, a.addedBy, a.removedBy, a.removeReason]), [[500_000, 'Boss', 'Boss', 'Left the team'], [500, 'Boss', null, null]])
 })
 
 test('a withdrawal and a purchase made together cannot spend the same money', async () => {

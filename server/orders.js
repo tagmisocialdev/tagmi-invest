@@ -8,7 +8,7 @@ import { HttpError } from './errors.js'
 const HOLD_MS = 30 * 60 * 1000
 const EXPIRE_MS = 72 * 60 * 60 * 1000
 
-export function createOrders({ db, config, flutterwave, mailer, referrals, agreements, twoFactor }) {
+export function createOrders({ db, config, flutterwave, mailer, referrals, agreements, twoFactor, allocations }) {
   const getOrder = (q, txRef) => q.one('SELECT * FROM orders WHERE tx_ref = $1', [txRef])
 
   async function unitsSold(q) {
@@ -300,8 +300,10 @@ export function createOrders({ db, config, flutterwave, mailer, referrals, agree
       [user.id],
     )
     const paid = orders.filter(order => order.status === 'paid')
+    const allocated = await allocations.forUser(user)
     return {
-      units: paid.reduce((sum, order) => sum + order.units, 0),
+      units: [...paid, ...allocated].reduce((sum, { units }) => sum + units, 0),
+      allocations: allocated,
       investedUsdCents: paid.reduce((sum, order) => sum + order.units * order.price_usd_cents, 0),
       orders: await Promise.all(orders.map(publicOrder)),
       certificates: certificates.map(c => ({

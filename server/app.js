@@ -5,6 +5,7 @@ import express from 'express'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { createAgreements } from './agreements.js'
+import { createAllocations } from './allocations.js'
 import { createAuth } from './auth.js'
 import { renderAgreement } from './certificate/agreement.js'
 import { renderPdf, renderPng } from './certificate/render.js'
@@ -30,7 +31,8 @@ export function createApp({ config, db }) {
   const auth = createAuth({ db, config, mailer, referrals, twoFactor })
   const withdrawals = createWithdrawals({ db, config, mailer, referrals, twoFactor })
   const agreements = createAgreements(db)
-  const orders = createOrders({ db, config, flutterwave, mailer, referrals, agreements, twoFactor })
+  const allocations = createAllocations({ db, mailer })
+  const orders = createOrders({ db, config, flutterwave, mailer, referrals, agreements, twoFactor, allocations })
 
   const app = express()
   app.set('trust proxy', config.trustProxy)
@@ -127,6 +129,17 @@ export function createApp({ config, db }) {
   api.get('/admin/withdrawals', requireUser, requireAdmin, async (req, res) => res.json({ withdrawals: await withdrawals.list() }))
   api.post('/admin/withdrawals/:id', requireUser, requireAdmin, async (req, res) => {
     await withdrawals.close(req.user, req.params.id, req.body)
+    res.json({})
+  })
+
+  api.get('/admin/allocations', requireUser, requireAdmin, async (req, res) => res.json(await allocations.list()))
+  api.post('/admin/allocations/preview', requireUser, requireAdmin, async (req, res) => res.json(await allocations.preview(req.body)))
+  api.post('/admin/allocations', requireUser, requireAdmin, async (req, res) => {
+    await allocations.add(req.user, req.body)
+    res.status(201).json({})
+  })
+  api.post('/admin/allocations/:id/remove', requireUser, requireAdmin, async (req, res) => {
+    await allocations.remove(req.user, req.params.id, req.body)
     res.json({})
   })
 

@@ -105,6 +105,30 @@ function Certificate({ certificate: { number, holderName, units, issuedAt, isTes
   )
 }
 
+/** Equity given by TagMi. It has no certificate, because TagMi can remove it. */
+function Allocations({ allocations }) {
+  return (
+    <section>
+      <h2>Allocated to you by TagMi</h2>
+      <div className="p-card p-table-card">
+        <table className="p-table p-labelled">
+          <thead><tr><th>Date</th><th>For</th><th className="num">Units</th><th className="num">Equity</th></tr></thead>
+          <tbody>
+            {allocations.map(({ id, createdAt, reason, units }) => (
+              <tr key={id}>
+                <td data-label="Date">{formatDate(createdAt)}</td>
+                <td data-label="For"><span className="p-value">{reason}</span></td>
+                <td data-label="Units" className="num">{formatUnits(units, false)}</td>
+                <td data-label="Equity" className="num">{formatEquity(units)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
 function Welcome() {
   return (
     <section className="p-card p-welcome">
@@ -124,7 +148,7 @@ export default function Dashboard() {
     return <div className="p-narrow"><Notice>{error.message}</Notice><button className="btn-ghost" onClick={reload}>Try again</button></div>
   }
 
-  const { units, investedUsdCents, orders, certificates, supportEmail } = data
+  const { units, allocations, investedUsdCents, orders, certificates, supportEmail } = data
   const unfinished = orders.find(order => order.status === 'pending')
   const tiles = [
     ['Units owned', formatUnits(units, false)],
@@ -150,17 +174,20 @@ export default function Dashboard() {
       )}
 
       {unfinished && <UnfinishedOrder key={unfinished.txRef} order={unfinished} reload={reload} />}
-      {!orders.length && <Welcome />}
+      {!orders.length && !units && <Welcome />}
 
       {units > 0 && (
         <>
           <dl className="p-card p-holdings">
             {tiles.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
-          <section>
-            <h2>Share certificates</h2>
-            <div className="p-certs">{certificates.map(certificate => <Certificate key={certificate.number} certificate={certificate} />)}</div>
-          </section>
+          {allocations.length > 0 && <Allocations allocations={allocations} />}
+          {certificates.length > 0 && (
+            <section>
+              <h2>Share certificates</h2>
+              <div className="p-certs">{certificates.map(certificate => <Certificate key={certificate.number} certificate={certificate} />)}</div>
+            </section>
+          )}
         </>
       )}
 

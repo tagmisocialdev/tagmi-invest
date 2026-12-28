@@ -150,6 +150,20 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS withdrawals_by_user ON withdrawals(user_id, created_at);
   CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_one_open ON withdrawals(user_id, currency) WHERE status = 'requested';
 
+  -- Equity given by an admin rather than bought. Removing it fills in the removed_ columns and keeps the row.
+  CREATE TABLE IF NOT EXISTS allocations (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    units INTEGER NOT NULL CHECK (units > 0),
+    reason TEXT NOT NULL,
+    added_by BIGINT NOT NULL REFERENCES users(id),
+    created_at BIGINT NOT NULL,
+    removed_at BIGINT,
+    removed_by BIGINT REFERENCES users(id),
+    remove_reason TEXT
+  );
+  CREATE INDEX IF NOT EXISTS allocations_by_user ON allocations(user_id);
+
   -- Shared by every server instance, so limits hold however many are running.
   CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY,
@@ -255,7 +269,7 @@ export async function migrate(db) {
 }
 
 /**
- * Serialises everything that hands out units, certificate numbers or referral earnings, across every server instance.
+ * Serialises everything that hands out units, allocations, certificate numbers or referral earnings, across every server instance.
  * Call first thing inside a transaction; the lock is released when it ends.
  */
 export const lockStock = tx => tx.query('SELECT pg_advisory_xact_lock(7319)')

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, NavLink } from 'react-router-dom'
 import { formatMoney } from '../../shared/offering.js'
+import AdminEquity from '../components/AdminEquity.jsx'
 import { Notice } from '../components/Portal.jsx'
 import { api } from '../lib/api.js'
 import { formatDate } from '../lib/date.js'
@@ -110,15 +111,20 @@ function Withdrawals() {
   )
 }
 
-export default function Admin() {
+export default function Admin({ page }) {
   const { user } = useAuth()
   if (!user.admin) return <Navigate to="/dashboard" replace />
   return (
     <>
-      <h1>Withdrawals</h1>
-      {user.twoFactor ? <Withdrawals /> : (
-        <Notice tone="info">This page shows investors’ bank details. <Link to="/security">Turn on Google Authenticator</Link> to open it.</Notice>
+      <h1>Admin</h1>
+      <nav className="segmented p-subnav" aria-label="Admin">
+        <NavLink to="/admin" end>Withdrawals</NavLink>
+        <NavLink to="/admin/equity">Equity</NavLink>
+      </nav>
+      {!user.twoFactor && (
+        <Notice tone="info">These pages show investors’ private details. <Link to="/security">Turn on Google Authenticator</Link> to open them.</Notice>
       )}
+      {user.twoFactor && (page === 'equity' ? <AdminEquity /> : <Withdrawals />)}
     </>
   )
 }

@@ -10,7 +10,8 @@ const TITLES = {
   '/dashboard': 'Dashboard · TagMi',
   '/invest': 'Buy units · TagMi',
   '/referrals': 'Referrals · TagMi',
-  '/admin': 'Admin · TagMi',
+  '/admin': 'Withdrawals · TagMi admin',
+  '/admin/equity': 'Equity · TagMi admin',
   '/security': 'Security · TagMi',
   '/payment/callback': 'Your payment · TagMi',
 }

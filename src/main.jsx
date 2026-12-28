@@ -12,6 +12,7 @@ import RouteEffects from './components/RouteEffects.jsx'
 import WhatsAppButton from './components/WhatsAppButton.jsx'
 import AuthProvider from './lib/AuthProvider.jsx'
 import { rememberReferral } from './lib/referral.js'
+import Admin from './pages/Admin.jsx'
 import { ForgotPassword, Login, Register, ResetPassword } from './pages/Account.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Invest from './pages/Invest.jsx'
@@ -39,6 +40,7 @@ createRoot(document.getElementById('root')).render(
               <Route element={<RequireUser />}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/invest" element={<Invest />} />
+                <Route path="/admin" element={<Admin />} />
                 <Route path="/security" element={<Security />} />
                 <Route path="/payment/callback" element={<PaymentCallback />} />
               </Route>

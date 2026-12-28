@@ -22,6 +22,7 @@ export function PortalLayout() {
               {referralsOpen && <NavLink to="/referrals"><Icon name="share" />Referrals</NavLink>}
               <NavLink to="/security"><Icon name="lock" />Security</NavLink>
             </nav>
+            {user.admin && <Link to="/admin" className="p-back">Admin</Link>}
             <button className="p-logout" onClick={signOut.run} disabled={signOut.busy}>Log out</button>
           </>
         ) : <Link to="/" className="p-back">Back to site</Link>}

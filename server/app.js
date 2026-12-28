@@ -99,7 +99,7 @@ export function createApp({ config, db }) {
   api.get('/offering', async (req, res) => res.json(await orders.offering()))
   api.get('/me', async (req, res) => {
     const user = await auth.currentUser(req)
-    res.json({ user: user && { email: user.email, name: user.name, twoFactor: user.twoFactor }, referralsOpen: config.referralsEnabled })
+    res.json({ user: user && { email: user.email, name: user.name, twoFactor: user.twoFactor, admin: user.admin }, referralsOpen: config.referralsEnabled })
   })
   api.post('/register', credentialLimit, async (req, res) => res.status(201).json(await auth.register(res, req.body)))
   api.post('/login', credentialLimit, async (req, res) => res.json(await auth.login(res, req.body)))
@@ -118,6 +118,18 @@ export function createApp({ config, db }) {
 
   api.get('/dashboard', requireUser, async (req, res) => res.json(await orders.dashboard(req.user)))
   api.get('/referrals', requireUser, async (req, res) => res.json(await referrals.summary(req.user)))
+  // Anyone who isn't an admin is told the page doesn't exist.
+  const requireAdmin = (req, res, next) => {
+    if (!req.user.admin) throw new HttpError(404, 'Not found.')
+    if (!req.user.twoFactor) throw new HttpError(403, 'Turn on Google Authenticator to use the admin page.')
+    next()
+  }
+  api.get('/admin/withdrawals', requireUser, requireAdmin, async (req, res) => res.json({ withdrawals: await withdrawals.list() }))
+  api.post('/admin/withdrawals/:id', requireUser, requireAdmin, async (req, res) => {
+    await withdrawals.close(req.user, req.params.id, req.body)
+    res.json({})
+  })
+
   api.post('/username', requireUser, limit(20, 15, perUser), async (req, res) => {
     await referrals.chooseUsername(req.user, req.body)
     res.json({})

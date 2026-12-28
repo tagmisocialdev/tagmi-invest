@@ -239,3 +239,14 @@
 .p-recovery code { font-size: 15px; word-break: normal; }
 @media (max-width: 768px) { .p-labelled .p-value { text-align: right; } }
 @media (min-width: 640px) { .p-earn-actions { display: flex; } }
+
+/* ─── ADMIN ──────────────────────────────────────── */
+.p-request { display: grid; gap: 16px; align-content: start; }
+.p-request > *, .p-request form > * { min-width: 0; }
+.p-request-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.p-request-head h3 { font-size: 28px; font-weight: 800; }
+.p-request .p-notice, .p-request .p-earn-actions { margin: 0; }
+.p-request dd { text-align: right; overflow-wrap: anywhere; }
+.p-request dt { flex-shrink: 0; }
+.p-request form { display: grid; gap: 14px; }
+.p-copy { min-height: 40px; margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--lime); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

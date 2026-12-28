@@ -121,7 +121,7 @@ export function Register() {
         ...(referralsOpen ? [{
           name: 'username', label: 'Username', pattern: USERNAME_PATTERN, title: USERNAME_HINT, maxLength: 20,
           autoComplete: 'off', autoCapitalize: 'none', spellCheck: false,
-          hint: `This is also your own referral code, and can’t be changed later. ${USERNAME_HINT}`,
+          hint: `This becomes your referral code after your first purchase, and can’t be changed later. ${USERNAME_HINT}`,
         }, {
           name: 'referralCode', label: 'Referral code (optional)', required: false, defaultValue: savedReferral(),
           autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, maxLength: 21,

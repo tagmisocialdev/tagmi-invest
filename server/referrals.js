@@ -21,6 +21,9 @@ export async function cleanUsername(db, value) {
   return username
 }
 
+// A person can refer others once they have bought units themselves. Equity given by an admin doesn't count.
+const HAS_BOUGHT = "EXISTS (SELECT 1 FROM orders WHERE user_id = users.id AND status = 'paid')"
+
 export function createReferrals({ db, config }) {
   // Below zero when a commission was cancelled after it had been spent.
   async function balances(q, userId) {
@@ -51,8 +54,9 @@ export function createReferrals({ db, config }) {
     async referrerId(value) {
       const code = String(value ?? '').trim().replace(/^@/, '')
       if (!config.referralsEnabled || !code) return null
-      const referrer = await db.one('SELECT id FROM users WHERE username = $1 OR referral_code = $2', [code.toLowerCase(), code.toUpperCase()])
+      const referrer = await db.one(`SELECT id, ${HAS_BOUGHT} AS active FROM users WHERE username = $1 OR referral_code = $2`, [code.toLowerCase(), code.toUpperCase()])
       if (!referrer) throw new HttpError(400, 'That referral code was not recognised. Check it, or leave it empty.')
+      if (!referrer.active) throw new HttpError(400, 'That referral code is not active yet. Ask the person who gave it to you, or leave it empty.')
       return referrer.id
     },
 
@@ -80,8 +84,11 @@ export function createReferrals({ db, config }) {
     /** Never says who bought: a referrer has no right to see another investor's purchases by name. */
     async summary(user) {
       if (!config.referralsEnabled) throw new HttpError(404, 'The referral programme is not open.')
-      const { username, referral_code: firstCode } = await db.one('SELECT username, referral_code FROM users WHERE id = $1', [user.id])
-      const code = username ?? firstCode
+      const { username, referral_code: firstCode, active } = await db.one(
+        `SELECT username, referral_code, ${HAS_BOUGHT} AS active FROM users WHERE id = $1`, [user.id],
+      )
+      // Null until their first purchase.
+      const code = active ? username ?? firstCode : null
       const commissions = await db.query(
         `SELECT c.level, c.currency, c.amount_minor AS "amountMinor", o.amount_minor AS "purchaseMinor", c.status, c.created_at AS "createdAt"
          FROM commissions c JOIN orders o ON o.tx_ref = c.tx_ref
@@ -109,7 +116,7 @@ export function createReferrals({ db, config }) {
       return {
         username,
         code,
-        link: `${config.appUrl}/?ref=${code}`,
+        link: code && `${config.appUrl}/?ref=${code}`,
         /** How many people are at each level, direct referrals first. */
         invited: REFERRAL_PERCENTS.map((_, index) => invited.find(({ level }) => level === index + 1)?.n ?? 0),
         balances: await balances(db, user.id),

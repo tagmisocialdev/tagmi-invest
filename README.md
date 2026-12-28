@@ -103,7 +103,8 @@ Unpaid orders keep the price they were created at until they expire after 72 hou
 Off unless `REFERRALS_ENABLED=true`. Commissions on share sales may need regulatory approval, so get that first.
 While it is off, sign-ups are not linked to a referrer and nothing is earned.
 
-Every account has a link like `https://YOUR-DOMAIN/?ref=CODE`. Anyone who signs up with it is that person's direct
+Everyone who has bought units has a link like `https://YOUR-DOMAIN/?ref=CODE`. Before their first purchase, or with only equity
+given by an admin, the code is hidden and can't be used to sign up. People referred before this rule still count. Anyone who signs up with it is that person's direct
 referral, and each purchase they complete earns commission in the currency paid, over three levels:
 
 | Level | Who earns | Rate |

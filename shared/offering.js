@@ -12,6 +12,8 @@ const PRICES = [
 const PROJECTED_GROWTH_PERCENT = 125
 // What each referrer above a buyer earns: whoever invited them, then that person's inviter, and so on.
 export const REFERRAL_PERCENTS = [10, 7, 3]
+/** The smallest referral withdrawal, because every one is a bank transfer made by a person. */
+export const MIN_WITHDRAWAL_MINOR = { NGN: 100_000, USD: 1_000 }
 /** The company whose shares are sold. Certificates and agreements are issued in this name. */
 export const COMPANY_NAME = 'TagMi Social Limited'
 export const COMPANY_NUMBER = 'RC 9575103'

@@ -68,7 +68,7 @@ function OrderTable({ orders, reload }) {
         <thead><tr><th>Date</th><th className="num">Units</th><th className="num">Amount</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {orders.map(order => {
-            const [icon, label] = STATUS[order.status]
+            const [icon, label] = order.paidWithEarnings ? ['✓', 'Paid with earnings'] : STATUS[order.status]
             return (
               <tr key={order.txRef}>
                 <td className="p-date">{formatDate(order.createdAt)}</td>

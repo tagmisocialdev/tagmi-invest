@@ -63,7 +63,7 @@ export default function PaymentCallback() {
       <>
         <h1>You own {formatUnits(order.units)} of TagMi</h1>
         <p className="p-muted">
-          Your payment is confirmed. Certificate No. {order.certificateNumber} for {formatUnits(order.units, false)} ordinary {order.units === 1 ? 'share' : 'shares'} has been issued to {order.holderName}.
+          {order.paidWithEarnings ? 'Paid with your referral earnings.' : 'Your payment is confirmed.'} Certificate No. {order.certificateNumber} for {formatUnits(order.units, false)} ordinary {order.units === 1 ? 'share' : 'shares'} has been issued to {order.holderName}.
         </p>
         <img className="p-cert-image" src={`/api/certificates/${order.certificateNumber}.png`} alt={`Share certificate No. ${order.certificateNumber}`} />
         <a href={`/api/certificates/${order.certificateNumber}.pdf`} className="btn-primary lg p-wide">Download PDF</a>

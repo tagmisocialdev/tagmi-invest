@@ -1,21 +1,14 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { REFERRAL_PERCENTS, formatMoney, formatUnits, parseUnits, priceAt } from '../../shared/offering.js'
+import { USERNAME_HINT, USERNAME_PATTERN } from '../../shared/username.js'
+import CodeField from '../components/CodeField.jsx'
+import PasswordInput from '../components/PasswordInput.jsx'
 import { Notice } from '../components/Portal.jsx'
 import Steps from '../components/Steps.jsx'
 import { api } from '../lib/api.js'
 import { useAction, useAuth } from '../lib/hooks.js'
 import { forgetReferral, savedReferral } from '../lib/referral.js'
-
-function PasswordInput(props) {
-  const [visible, setVisible] = useState(false)
-  return (
-    <div className="p-password">
-      <input {...props} type={visible ? 'text' : 'password'} />
-      <button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? 'Hide' : 'Show'}</button>
-    </div>
-  )
-}
 
 /** Reminds someone who was sent here mid-purchase what they were buying. */
 function PendingPurchase() {
@@ -32,7 +25,7 @@ function PendingPurchase() {
   )
 }
 
-function AccountForm({ title, intro, fields, submitLabel, onSubmit, children }) {
+function AccountForm({ title, intro, fields, submitLabel, onSubmit, extra, children }) {
   const { run, busy, error } = useAction(onSubmit)
   return (
     <div className="p-narrow p-card">
@@ -50,6 +43,7 @@ function AccountForm({ title, intro, fields, submitLabel, onSubmit, children }) 
             {hint && <small>{hint}</small>}
           </div>
         ))}
+        {extra}
         {error && <Notice>{error.message}</Notice>}
         <button className="btn-primary lg p-wide" disabled={busy}>{busy ? 'Please wait…' : submitLabel}</button>
       </form>
@@ -73,14 +67,36 @@ export function Login() {
   const { user, setUser } = useAuth()
   const { state } = useLocation()
   const from = useReturnPath()
+  // Set once the password is right but the account also needs a code. Kept in memory only.
+  const [credentials, setCredentials] = useState(null)
   if (user) return <Navigate to={from} replace />
+  if (credentials) {
+    return (
+      <AccountForm
+        key="code"
+        title="Enter your code"
+        intro="Open Google Authenticator on your phone and type the 6 digits shown for TagMi."
+        submitLabel="Log in"
+        fields={[]}
+        extra={<CodeField autoFocus />}
+        onSubmit={async ({ code }) => setUser((await api.post('/login', { ...credentials, code })).user)}
+      >
+        <button type="button" className="p-text-button" onClick={() => setCredentials(null)}>Use a different account</button>
+      </AccountForm>
+    )
+  }
   return (
     <AccountForm
+      key="password"
       title="Log in"
       intro="See your units, payments and share certificates."
       submitLabel="Log in"
       fields={[EMAIL, { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' }]}
-      onSubmit={async data => setUser((await api.post('/login', data)).user)}
+      onSubmit={async data => {
+        const result = await api.post('/login', data)
+        if (result.codeRequired) setCredentials(data)
+        else setUser(result.user)
+      }}
     >
       <Link to="/forgot-password" state={state}>Forgot password?</Link>
       <Link to="/register" state={state}>Create an account</Link>
@@ -103,8 +119,12 @@ export function Register() {
         EMAIL,
         NEW_PASSWORD,
         ...(referralsOpen ? [{
+          name: 'username', label: 'Username', pattern: USERNAME_PATTERN, title: USERNAME_HINT, maxLength: 20,
+          autoComplete: 'off', autoCapitalize: 'none', spellCheck: false,
+          hint: `This is also your own referral code, and can’t be changed later. ${USERNAME_HINT}`,
+        }, {
           name: 'referralCode', label: 'Referral code (optional)', required: false, defaultValue: savedReferral(),
-          autoComplete: 'off', autoCapitalize: 'characters', spellCheck: false, maxLength: 20,
+          autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, maxLength: 21,
           hint: `Whoever invited you earns ${REFERRAL_PERCENTS[0]}% commission on your purchases, and up to ${REFERRAL_PERCENTS.length - 1} people above them earn less. You pay the same price.`,
         }] : []),
       ]}

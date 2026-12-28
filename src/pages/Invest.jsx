@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  costMinor, formatEquity, formatMoney, formatUnits, parseUnits, unitsProblem,
+  MAX_UNITS_PER_ORDER, costMinor, formatEquity, formatMoney, formatUnits, parseUnits, unitsForBudget, unitsProblem,
 } from '../../shared/offering.js'
+import CodeField from '../components/CodeField.jsx'
 import { InvestorDocLink } from '../components/InvestorDocument.jsx'
 import { Notice } from '../components/Portal.jsx'
 import Segmented from '../components/Segmented.jsx'
@@ -12,12 +13,21 @@ import { api } from '../lib/api.js'
 import { openCheckout, useAction, useApi, useAuth } from '../lib/hooks.js'
 import { formatTyped } from '../lib/number.js'
 
-function OrderForm({ offering, reload }) {
+function OrderForm({ offering, reload, balances }) {
   const { user } = useAuth()
   const { rates, priceUsdCents, unitsAvailable: available, agreement } = offering
   const [params, setParams] = useSearchParams()
-  const [text, setText] = useState(() => formatTyped(params.get('units') ?? '') || '10')
   const [currency, setCurrency] = useState(() => (Object.hasOwn(rates, params.get('currency') ?? '') ? params.get('currency') : 'USD'))
+  const navigate = useNavigate()
+  const hasEarnings = Object.values(balances).some(minor => minor > 0)
+  const [payWith, setPayWith] = useState(() => (hasEarnings && params.get('pay') === 'earnings' ? 'earnings' : 'card'))
+  const withEarnings = payWith === 'earnings'
+  const balance = balances[currency] ?? 0
+  const [text, setText] = useState(() => {
+    if (params.get('units')) return formatTyped(params.get('units')) || '10'
+    if (!withEarnings) return '10'
+    return formatUnits(Math.max(1, Math.min(MAX_UNITS_PER_ORDER, available, unitsForBudget(balance, currency, rates, priceUsdCents))), false)
+  })
   const [holderName, setHolderName] = useState(user.name)
   const [accepted, setAccepted] = useState(false)
   const [address, setAddress] = useState('')
@@ -27,26 +37,32 @@ function OrderForm({ offering, reload }) {
   const units = parseUnits(text)
   const problem = unitsProblem(units, available)
   const total = problem ? null : costMinor(units, currency, rates, priceUsdCents)
+  const short = withEarnings && total !== null && total > balance
   const setUnits = value => setText(formatUnits(value, false))
 
-  const pay = useAction(async () => {
-    let link
+  const pay = useAction(async code => {
+    let link, txRef
     try {
-      ({ link } = await api.post('/orders', {
-        units, currency, holderName, accepted, expectedAmountMinor: total,
+      ({ link, txRef } = await api.post('/orders', {
+        units, currency, holderName, accepted, expectedAmountMinor: total, payWith, code,
         ...(agreement && { address, agreementVersion: agreedVersion }),
       }))
     } catch (error) {
       reload()
       throw error
     }
+    if (withEarnings) return navigate(`/payment/callback?tx_ref=${txRef}`, { replace: true })
     // Keeps this order on screen if they come back from the payment page.
     setParams({ units, currency }, { replace: true })
     await openCheckout(link)
   })
 
+  let payLabel = 'Continue to payment'
+  if (pay.busy) payLabel = withEarnings ? 'Buying…' : 'Opening secure checkout…'
+  else if (!problem) payLabel = withEarnings ? `Use ${formatMoney(total, currency)} of earnings` : `Pay ${formatMoney(total, currency)}`
+
   return (
-    <form className="p-invest" onSubmit={event => { event.preventDefault(); pay.run() }}>
+    <form className="p-invest" onSubmit={event => { event.preventDefault(); pay.run(new FormData(event.currentTarget).get('code') ?? undefined) }}>
       <div className="p-card">
         <div className="p-field">
           <label htmlFor="units">How many units?</label>
@@ -57,6 +73,17 @@ function OrderForm({ offering, reload }) {
           <small id="units-hint" className={problem ? 'bad' : ''} aria-live="polite">{problem ?? `${formatUnits(available)} available`}</small>
           <QuickPicks units={units} available={available} onUnits={setUnits} />
         </div>
+
+        {hasEarnings && (
+          <div className="p-field">
+            <span>Pay with</span>
+            <Segmented
+              label="Pay with" value={payWith} onChange={setPayWith}
+              options={[{ value: 'card', label: 'Card or bank' }, { value: 'earnings', label: 'Referral earnings' }]}
+            />
+            {withEarnings && <small className={short ? 'bad' : ''} aria-live="polite">You have {formatMoney(Math.max(0, balance), currency)} in {currency} earnings{short ? ', which is not enough for this order.' : '.'}</small>}
+          </div>
+        )}
 
         {Object.keys(rates).length > 1 && (
           <div className="p-field">
@@ -105,19 +132,23 @@ function OrderForm({ offering, reload }) {
             </span>
           </label>
         )}
+        {withEarnings && user.twoFactor && <CodeField />}
         {pay.error && <Notice>{pay.error.message}</Notice>}
-        <button className="btn-primary lg p-wide" disabled={pay.busy || Boolean(problem)}>
-          {pay.busy ? 'Opening secure checkout…' : problem ? 'Continue to payment' : `Pay ${formatMoney(total, currency)}`}
+        <button className="btn-primary lg p-wide" disabled={pay.busy || Boolean(problem) || short}>
+          {payLabel}
         </button>
-        <p className="p-muted small">You will pay on Flutterwave’s secure page. Your units are held for 30 minutes.</p>
+        <p className="p-muted small">{withEarnings ? 'Your certificate is issued right away. This can’t be undone.' : 'You will pay on Flutterwave’s secure page. Your units are held for 30 minutes.'}</p>
       </aside>
     </form>
   )
 }
 
 export default function Invest() {
+  const { referralsOpen } = useAuth()
   const { data: offering, error, reload } = useApi('/offering')
-  if (!offering) {
+  const referrals = useApi(referralsOpen ? '/referrals' : null)
+  // If earnings can't be loaded, buying by card still works.
+  if (!offering || (referralsOpen && !referrals.data && !referrals.error)) {
     if (!error) return <p className="p-muted">Loading…</p>
     return <div className="p-narrow"><Notice>{error.message}</Notice><button className="btn-ghost" onClick={reload}>Try again</button></div>
   }
@@ -133,7 +164,7 @@ export default function Invest() {
       </>
     )
   } else {
-    content = <OrderForm offering={offering} reload={reload} />
+    content = <OrderForm offering={offering} balances={referrals.data?.balances ?? {}} reload={() => { reload(); referrals.reload() }} />
   }
   return (
     <>

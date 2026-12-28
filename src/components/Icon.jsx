@@ -9,6 +9,7 @@ const PATHS = {
   certificate: <><path d="M6 3h12a1 1 0 0 1 1 1v16l-3.5-2-3.5 2-3.5-2L5 20V4a1 1 0 0 1 1-1z" /><path d="M9 8h6M9 12h6" /></>,
   home: <path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />,
   add: <><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>,
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   play: <path d="M8 5.5v13l11-6.5z" fill="currentColor" />,
 }
 

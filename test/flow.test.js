@@ -6,6 +6,8 @@ import { createApp } from '../server/app.js'
 import { AGREEMENT_FIELDS } from '../server/certificate/agreement.js'
 import { loadConfig } from '../server/config.js'
 import { migrate, openDatabase } from '../server/db.js'
+import { currentStep, toBase32, totpCode } from '../server/totp.js'
+import { closeWithdrawal } from '../server/withdrawals.js'
 import { createFakeFlutterwave } from './fake-flutterwave.js'
 
 const HASH = 'webhook-secret'
@@ -23,7 +25,7 @@ const listen = target => new Promise(resolve => {
 async function start(overrides = {}) {
   server?.close()
   // TEST_DATABASE_URL runs the suite on a real PostgreSQL server. Its tables are emptied first.
-  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits, agreements RESTART IDENTITY CASCADE')
+  await db.exec('TRUNCATE users, sessions, password_resets, orders, certificates, commissions, rate_limits, agreements, withdrawals, recovery_codes RESTART IDENTITY CASCADE')
   const config = loadConfig({
     FLW_SECRET_KEY: 'key', FLW_WEBHOOK_HASH: HASH, FLW_BASE_URL: fakeUrl, USD_NGN_RATE: '1500', FIRST_CERTIFICATE_NUMBER: '15', ...overrides,
   })
@@ -395,7 +397,7 @@ test('referrers earn 10%, 7% and 3% over three levels, and nobody above that ear
   const line = [await investor('Ada Obi')]
   for (const name of ['Bola', 'Chi', 'Dayo', 'Efe']) line.push(await investor(name, (await referrals(line.at(-1))).code.toLowerCase()))
   const [ada, bola, chi, dayo, efe] = line
-  const due = () => Promise.all(line.map(async call => (await referrals(call)).totals.due))
+  const due = () => Promise.all(line.map(async call => (await referrals(call)).balances))
 
   const first = await buy(efe, 20) // $100
   assert.deepEqual((await referrals(dayo)).commissions, [])
@@ -445,6 +447,194 @@ test('nothing is tracked while the referral programme is off', async () => {
   await webhook(fake.pay(await buy(bola, 2)))
   assert.equal((await db.one('SELECT COUNT(*) AS n FROM commissions')).n, 0)
   assert.equal((await db.one('SELECT COUNT(referred_by) AS n FROM users')).n, 0)
+})
+
+const PASSWORD = 'long-enough-pw'
+const codeFor = (secret, offset = 0) => totpCode(secret, currentStep() + offset)
+const nextCode = () => mock.timers.setTime(Date.now() + 30_000)
+
+/** Turns Google Authenticator on and moves to the next code, since the one used to confirm is spent. */
+async function protect(call) {
+  const { body: { secret } } = await call('POST', '/authenticator/setup', { password: PASSWORD })
+  const enabled = await call('POST', '/authenticator/enable', { code: codeFor(secret) })
+  assert.equal(enabled.status, 200, enabled.body.error)
+  nextCode()
+  return { secret, recoveryCodes: enabled.body.recoveryCodes }
+}
+
+/** Someone with this much commission in US cents, earned from one purchase. */
+async function earner(usdCents) {
+  const ada = await investor()
+  const bola = await investor('Bola', (await ada('GET', '/referrals')).body.code)
+  await webhook(fake.pay(await buy(bola, usdCents / 50)))
+  assert.deepEqual(await balances(ada), { USD: usdCents })
+  return ada
+}
+const balances = async call => (await call('GET', '/referrals')).body.balances
+const BANK = { bankName: 'GTBank', accountNumber: '0123456789', accountName: 'Ada Obi' }
+const withdrawal = (amountMinor, code, extra) => ({ currency: 'USD', amountMinor, code, ...BANK, ...extra })
+
+test('authenticator codes match the published examples', () => {
+  const secret = toBase32(Buffer.from('12345678901234567890'))
+  assert.equal(secret, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ')
+  for (const [seconds, code] of [[59, '287082'], [1111111109, '081804'], [1234567890, '005924'], [20000000000, '353130']]) {
+    assert.equal(totpCode(secret, Math.floor(seconds / 30)), code)
+  }
+})
+
+test('with an authenticator on, a password alone does not log in', async () => {
+  const ada = await investor()
+  const elsewhere = client()
+  const login = { email: ada.email, password: PASSWORD }
+  assert.equal((await elsewhere('POST', '/login', login)).body.user.twoFactor, false)
+
+  assert.equal((await ada('POST', '/authenticator/setup', { password: 'wrong-password' })).status, 400)
+  const { body: { secret, uri } } = await ada('POST', '/authenticator/setup', { password: PASSWORD })
+  assert.ok(uri.includes(secret))
+  assert.equal((await ada('POST', '/authenticator/enable', { code: '000000' })).status, 400)
+  assert.equal((await client()('POST', '/login', login)).body.user.twoFactor, false) // not on until confirmed
+  const { recoveryCodes } = (await ada('POST', '/authenticator/enable', { code: codeFor(secret) })).body
+  assert.equal(recoveryCodes.length, 8)
+  assert.equal((await ada('GET', '/me')).body.user.twoFactor, true)
+  assert.equal((await elsewhere('GET', '/dashboard')).status, 401)
+  assert.equal((await ada('POST', '/authenticator/setup', { password: PASSWORD })).status, 409)
+
+  const phone = client()
+  const asked = await phone('POST', '/login', login)
+  assert.deepEqual(asked.body, { codeRequired: true })
+  assert.equal((await phone('GET', '/dashboard')).status, 401)
+  assert.equal((await phone('POST', '/login', { ...login, code: codeFor(secret) })).status, 400) // spent when turning it on
+  nextCode()
+  const code = codeFor(secret)
+  assert.equal((await phone('POST', '/login', { ...login, password: 'wrong-password', code })).status, 401)
+  const both = await Promise.all([client()('POST', '/login', { ...login, code }), client()('POST', '/login', { ...login, code })])
+  assert.deepEqual(both.map(r => r.status).sort(), [200, 400])
+  assert.equal((await client()('POST', '/login', { ...login, code: recoveryCodes[0].toLowerCase() })).status, 200)
+  assert.equal((await client()('POST', '/login', { ...login, code: recoveryCodes[0] })).status, 400)
+
+  nextCode()
+  assert.equal((await ada('POST', '/authenticator/disable', { password: PASSWORD, code: '000000' })).status, 400)
+  assert.equal((await ada('POST', '/authenticator/disable', { password: 'wrong-password', code: codeFor(secret) })).status, 400)
+  assert.equal((await ada('POST', '/authenticator/disable', { password: PASSWORD, code: codeFor(secret) })).status, 200)
+  assert.equal((await client()('POST', '/login', login)).body.user.twoFactor, false)
+})
+
+test('codes cannot be guessed by trying many', async () => {
+  const ada = await investor()
+  const { secret } = await protect(ada)
+  const login = { email: ada.email, password: PASSWORD }
+  for (let i = 0; i < 10; i++) assert.equal((await client()('POST', '/login', { ...login, code: '000000' })).status, 400)
+  assert.equal((await client()('POST', '/login', { ...login, code: codeFor(secret) })).status, 429)
+})
+
+test('a username is unique, fixed once chosen, and works as a referral code', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const signUp = (email, username, referralCode) => client()('POST', '/register', { name: 'Ada Obi', email, password: PASSWORD, username, referralCode })
+  assert.equal((await signUp('u1@example.com', 'Ada_Obi')).status, 201)
+  assert.match((await signUp('u2@example.com', 'ADA_obi')).body.error, /username is taken/)
+  assert.match((await signUp('u1@example.com', 'someone')).body.error, /email already exists/)
+  for (const bad of ['ab', '1ada', 'a b c', 'ada-obi', 'x'.repeat(21), 'ada\n']) {
+    const { status } = await signUp('u3@example.com', bad)
+    if (bad === 'ada\n') assert.equal(status, 201) // surrounding space is dropped
+    else assert.equal(status, 400, bad)
+  }
+  for (const reserved of ['tagmi', 'TagMi_Support', 'admin']) assert.equal((await signUp('u4@example.com', reserved)).status, 409)
+
+  const bola = await investor('Bola')
+  const { code: first } = (await bola('GET', '/referrals')).body
+  const rival = await investor('Eve')
+  assert.equal((await bola('POST', '/username', { username: 'ada_obi' })).status, 409)
+  if (/^[A-Z]/.test(first)) assert.equal((await rival('POST', '/username', { username: first })).status, 409)
+  assert.equal((await bola('POST', '/username', { username: 'Bola' })).status, 200)
+  assert.equal((await bola('POST', '/username', { username: 'bola2' })).status, 409)
+  const { code, link } = (await bola('GET', '/referrals')).body
+  assert.equal(code, 'bola')
+  assert.match(link, /\?ref=bola$/)
+  await investor('Chi', '@BOLA')
+  await investor('Dayo', first) // links shared before choosing keep working
+  assert.deepEqual((await bola('GET', '/referrals')).body.invited, [2, 0, 0])
+})
+
+test('referral earnings buy units, once, and earn nobody a commission', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const top = await investor('Top')
+  const ada = await investor('Ada Obi', (await top('GET', '/referrals')).body.code)
+  const bola = await investor('Bola', (await ada('GET', '/referrals')).body.code)
+  await webhook(fake.pay(await buy(bola, 20))) // $100: $10 for Ada, $7 for Top
+  const pay = { payWith: 'earnings' }
+  assert.equal((await ada('POST', '/orders', order(3, pay))).status, 409)
+  assert.equal((await ada('POST', '/orders', order(2, { ...pay, expectedAmountMinor: 1 }))).status, 409)
+  assert.equal((await ada('POST', '/orders', order(1, { ...pay, currency: 'NGN', expectedAmountMinor: 750_000 }))).status, 409) // earned in dollars
+
+  const results = await Promise.all([ada('POST', '/orders', order(2, pay)), ada('POST', '/orders', order(2, pay))])
+  assert.deepEqual(results.map(r => r.status).sort(), [201, 409])
+  const dashboard = (await ada('GET', '/dashboard')).body
+  assert.equal(dashboard.units, 2)
+  assert.equal(dashboard.certificates.length, 1)
+  assert.equal(dashboard.orders[0].paidWithEarnings, true)
+  const { txRef } = results.find(r => r.status === 201).body
+  assert.equal((await ada('POST', `/orders/${txRef}/check`)).body.order.status, 'paid')
+  assert.equal((await ada('POST', `/orders/${txRef}/cancel`)).status, 409)
+  assert.deepEqual(await balances(ada), { USD: 0 })
+  assert.deepEqual(await balances(top), { USD: 700 })
+})
+
+test('spending earnings needs a code once an authenticator is on', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const ada = await earner(1_000)
+  const { secret } = await protect(ada)
+  const buyOne = code => ada('POST', '/orders', order(1, { payWith: 'earnings', code }))
+  assert.equal((await buyOne()).status, 400)
+  assert.equal((await buyOne('000000')).status, 400)
+  assert.equal((await buyOne(codeFor(secret))).status, 201)
+})
+
+test('earnings can be withdrawn once, only with an authenticator', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const ada = await earner(5_000)
+  assert.equal((await ada('POST', '/withdrawals', withdrawal(3_000))).status, 403)
+  const { secret } = await protect(ada)
+  const request = (...args) => ada('POST', '/withdrawals', withdrawal(...args))
+  const bad = [
+    [999], [-3_000], [3_000.5], ['3000'], [3_000, { currency: 'EUR' }], [3_000, { currency: 'constructor' }],
+    [3_000, { accountNumber: '123' }], [3_000, { bankName: '=cmd|x' }], [3_000, { accountName: '' }],
+  ]
+  for (const [amount, extra] of bad) assert.equal((await request(amount, codeFor(secret), extra)).status, 400, JSON.stringify([amount, extra]))
+  assert.equal((await request(5_001, codeFor(secret))).status, 409)
+  assert.equal((await request(3_000)).status, 400)
+  assert.equal((await request(3_000, codeFor(secret))).status, 201) // none of those used the code up
+  assert.deepEqual(await balances(ada), { USD: 2_000 })
+  nextCode()
+  assert.equal((await request(1_000, codeFor(secret))).status, 409) // one at a time
+  const { withdrawals } = (await ada('GET', '/referrals')).body
+  assert.deepEqual(withdrawals.map(w => [w.status, w.amountMinor, w.accountEnding]), [['requested', 3_000, '6789']])
+  assert.doesNotMatch(JSON.stringify(withdrawals), /0123456789/)
+  assert.equal((await client()('POST', '/withdrawals', withdrawal(1_000))).status, 401)
+
+  assert.equal(await closeWithdrawal(db, 1, 'rejected', 'Account name does not match'), true)
+  assert.equal(await closeWithdrawal(db, 1, 'paid'), false)
+  assert.deepEqual(await balances(ada), { USD: 5_000 })
+  assert.equal((await request(5_000, codeFor(secret))).status, 201)
+  assert.equal(await closeWithdrawal(db, 2, 'paid'), true)
+  const after = (await ada('GET', '/referrals')).body
+  assert.deepEqual([after.balances, after.paidOut], [{ USD: 0 }, { USD: 5_000 }])
+
+  await db.run("UPDATE commissions SET status = 'void'") // the purchase was refunded after the money was sent
+  assert.deepEqual(await balances(ada), { USD: -5_000 })
+  assert.equal((await ada('POST', '/orders', order(1, { payWith: 'earnings' }))).status, 409)
+})
+
+test('a withdrawal and a purchase made together cannot spend the same money', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  mock.timers.setTime(Date.parse('2026-12-01T00:00:00Z'))
+  const ada = await earner(1_000)
+  const { secret, recoveryCodes: [recovery] } = await protect(ada)
+  const results = await Promise.all([
+    ada('POST', '/withdrawals', withdrawal(1_000, codeFor(secret))),
+    ada('POST', '/orders', order(2, { payWith: 'earnings', code: recovery })),
+  ])
+  assert.equal(results.filter(r => r.status === 201).length, 1)
+  assert.deepEqual(await balances(ada), { USD: 0 })
 })
 
 test('the price changes while the server runs, and an order already opened keeps its price', async () => {

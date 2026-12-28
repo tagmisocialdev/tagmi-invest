@@ -212,3 +212,30 @@
   .p-terms { grid-template-columns: 1fr 1fr; }
   .p-examples .num { padding-right: 12px; }
 }
+
+/* ─── EARNINGS AND SECURITY ──────────────────────── */
+.p-text-button {
+  justify-self: start; min-height: 44px; border: 0; background: none; color: var(--lime);
+  font: inherit; font-size: 15px; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.p-code input { letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.p-username { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+.p-username .p-share { margin: 0; }
+.p-username .p-share button { min-width: 150px; }
+.p-earn-actions { display: grid; gap: 10px; margin: 18px 0 0; }
+.p-earn-actions + .small { margin-top: 12px; }
+.p-withdraw { margin: 0; }
+.p-value small { display: block; margin-top: 2px; color: var(--muted); }
+.p-narrow h2 { margin: 0; }
+.p-page-title { margin-bottom: 18px; }
+.p-setup { display: grid; gap: 16px; padding-left: 22px; font-size: 15px; line-height: 1.55; color: #d4d4d4; }
+.p-setup li > * { margin-top: 12px; }
+.p-setup li > strong { margin: 0; color: var(--white); }
+.p-setup li > span { display: block; }
+.p-setup a { color: var(--lime); }
+.p-qr { width: 200px; height: 200px; border-radius: 12px; background: #fff; }
+.portal .p-key { display: block; word-break: normal; padding: 12px 14px; border-radius: 12px; background: #0d0d0d; user-select: all; }
+.p-recovery { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px; border-radius: 14px; background: #0d0d0d; list-style: none; text-align: center; }
+.p-recovery code { font-size: 15px; word-break: normal; }
+@media (max-width: 768px) { .p-labelled .p-value { text-align: right; } }
+@media (min-width: 640px) { .p-earn-actions { display: flex; } }

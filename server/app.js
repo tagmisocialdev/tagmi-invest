@@ -14,6 +14,8 @@ import { createMailer } from './mailer.js'
 import { createOrders } from './orders.js'
 import { DatabaseStore } from './rate-limit-store.js'
 import { createReferrals } from './referrals.js'
+import { createTwoFactor } from './two-factor.js'
+import { createWithdrawals } from './withdrawals.js'
 
 const sha256 = text => createHash('sha256').update(String(text ?? '')).digest()
 const safeEqual = (a, b) => timingSafeEqual(sha256(a), sha256(b))
@@ -24,9 +26,11 @@ export function createApp({ config, db }) {
   const flutterwave = createFlutterwave(config.flutterwave)
   const mailer = createMailer(config)
   const referrals = createReferrals({ db, config })
-  const auth = createAuth({ db, config, mailer, referrals })
+  const twoFactor = createTwoFactor({ db, mailer })
+  const auth = createAuth({ db, config, mailer, referrals, twoFactor })
+  const withdrawals = createWithdrawals({ db, config, mailer, referrals, twoFactor })
   const agreements = createAgreements(db)
-  const orders = createOrders({ db, config, flutterwave, mailer, referrals, agreements })
+  const orders = createOrders({ db, config, flutterwave, mailer, referrals, agreements, twoFactor })
 
   const app = express()
   app.set('trust proxy', config.trustProxy)
@@ -95,10 +99,10 @@ export function createApp({ config, db }) {
   api.get('/offering', async (req, res) => res.json(await orders.offering()))
   api.get('/me', async (req, res) => {
     const user = await auth.currentUser(req)
-    res.json({ user: user && { email: user.email, name: user.name }, referralsOpen: config.referralsEnabled })
+    res.json({ user: user && { email: user.email, name: user.name, twoFactor: user.twoFactor }, referralsOpen: config.referralsEnabled })
   })
-  api.post('/register', credentialLimit, async (req, res) => res.status(201).json({ user: await auth.register(res, req.body) }))
-  api.post('/login', credentialLimit, async (req, res) => res.json({ user: await auth.login(res, req.body) }))
+  api.post('/register', credentialLimit, async (req, res) => res.status(201).json(await auth.register(res, req.body)))
+  api.post('/login', credentialLimit, async (req, res) => res.json(await auth.login(res, req.body)))
   api.post('/logout', async (req, res) => {
     await auth.logout(req, res)
     res.json({})
@@ -114,6 +118,28 @@ export function createApp({ config, db }) {
 
   api.get('/dashboard', requireUser, async (req, res) => res.json(await orders.dashboard(req.user)))
   api.get('/referrals', requireUser, async (req, res) => res.json(await referrals.summary(req.user)))
+  api.post('/username', requireUser, limit(20, 15, perUser), async (req, res) => {
+    await referrals.chooseUsername(req.user, req.body)
+    res.json({})
+  })
+  api.post('/withdrawals', requireUser, limit(20, 15, perUser), async (req, res) => {
+    await withdrawals.request(req.user, req.body)
+    res.status(201).json({})
+  })
+
+  const securityLimit = limit(20, 15, perUser)
+  api.post('/authenticator/setup', requireUser, securityLimit, async (req, res) => res.json(await twoFactor.setup(req.user, req.body)))
+  api.post('/authenticator/enable', requireUser, securityLimit, async (req, res) => {
+    const codes = await twoFactor.enable(req.user, req.body)
+    // Anyone already logged in elsewhere got in without a code.
+    await auth.endOtherSessions(req)
+    res.json(codes)
+  })
+  api.post('/authenticator/disable', requireUser, securityLimit, async (req, res) => {
+    await twoFactor.disable(req.user, req.body)
+    res.json({})
+  })
+
   api.post('/orders', limit(20, 15), requireUser, async (req, res) => {
     res.status(201).json(await orders.create(req.user, req.body))
   })

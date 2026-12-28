@@ -1,5 +1,6 @@
 import { Link, Navigate } from 'react-router-dom'
 import { COMPANY_NAME, REFERRAL_PERCENTS, commissionMinor, formatMoney } from '../../shared/offering.js'
+import { ChooseUsername, UseEarnings, Withdrawals } from '../components/Earnings.jsx'
 import { Notice } from '../components/Portal.jsx'
 import { formatDate } from '../lib/date.js'
 import { useApi, useAuth, useCopy } from '../lib/hooks.js'
@@ -9,9 +10,10 @@ const RULES = [
   `Commissions go ${REFERRAL_PERCENTS.length} levels deep and stop there.`,
   'Commissions apply only to verified, completed and eligible purchases.',
   'Refunds, cancelled or reversed purchases do not qualify.',
+  'Earnings can buy TagMi units or be withdrawn to a bank account. Units bought with earnings do not earn anyone a commission.',
   'All commissions are subject to the applicable securities regulations and legal approval before implementation.',
 ]
-const STATUS = { due: ['pending', '◷', 'Due'], paid: ['paid', '✓', 'Paid out'], void: ['void', '–', 'Cancelled'] }
+const STATUS = { due: ['paid', '✓', 'Added to balance'], paid: ['paid', '✓', 'Paid out'], void: ['void', '–', 'Cancelled'] }
 
 const LEVELS = [
   'Someone who signs up with your link',
@@ -19,7 +21,7 @@ const LEVELS = [
   'Someone your level 2 referrals invite',
 ]
 
-const listTotals = totals => Object.entries(totals).map(([currency, minor]) => formatMoney(minor, currency)).join(' + ') || formatMoney(0, 'USD')
+const listTotals = totals => Object.entries(totals).filter(([, minor]) => minor !== 0).map(([currency, minor]) => formatMoney(minor, currency)).join(' + ') || formatMoney(0, 'USD')
 
 /** Opens the phone's own share sheet. Closing it without sharing is reported as an error, which is fine to ignore. */
 const shareLink = url => navigator.share({ title: 'TagMi', text: 'Join me on TagMi', url }).catch(() => {})
@@ -31,7 +33,7 @@ function Earnings() {
     if (!error) return <p className="p-muted">Loading…</p>
     return <div><Notice>{error.message}</Notice><button className="btn-ghost" onClick={reload}>Try again</button></div>
   }
-  const { code, link, invited, totals, commissions } = data
+  const { username, code, link, invited, balances, paidOut, commissions, withdrawals } = data
   return (
     <>
       <section className="p-card">
@@ -42,6 +44,7 @@ function Earnings() {
           {navigator.share && <button className="btn-ghost" onClick={() => shareLink(link)}>Share</button>}
         </div>
         <p className="p-muted small">Or share your code: <strong>{code}</strong>. It counts when someone new signs up with it.</p>
+        {!username && <ChooseUsername onDone={reload} />}
       </section>
       <dl className="p-tiles">
         <div className="p-card">
@@ -49,9 +52,11 @@ function Earnings() {
           <dd>{invited.reduce((sum, n) => sum + n, 0).toLocaleString('en-US')}</dd>
           <dd className="p-tile-note">{invited.map((n, index) => `Level ${index + 1}: ${n.toLocaleString('en-US')}`).join(' · ')}</dd>
         </div>
-        <div className="p-card"><dt>Commission due</dt><dd>{listTotals(totals.due)}</dd></div>
-        <div className="p-card"><dt>Paid out</dt><dd>{listTotals(totals.paid)}</dd></div>
+        <div className="p-card"><dt>Available earnings</dt><dd>{listTotals(balances)}</dd></div>
+        <div className="p-card"><dt>Paid out</dt><dd>{listTotals(paidOut)}</dd></div>
       </dl>
+      <UseEarnings balances={balances} withdrawals={withdrawals} reload={reload} />
+      <Withdrawals withdrawals={withdrawals} />
       <section>
         <h2>Your commissions</h2>
         {!commissions.length && <p className="p-muted">None yet. A commission appears here when someone in your {REFERRAL_PERCENTS.length} levels completes a purchase.</p>}

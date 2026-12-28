@@ -95,7 +95,7 @@ function Returns({ price }) {
       {referralsOpen && (
         <>
           <h4>Referral commissions</h4>
-          <p>When a buyer was invited by someone, TagMi pays commissions of {REFERRAL_PERCENTS.map(percent => `${percent}%`).join(', ')} of the purchase to up to {REFERRAL_PERCENTS.length} levels of referrers. The buyer’s price does not change.</p>
+          <p>When a buyer was invited by someone, TagMi pays commissions of {REFERRAL_PERCENTS.map(percent => `${percent}%`).join(', ')} of the purchase to up to {REFERRAL_PERCENTS.length} levels of referrers. The buyer’s price does not change. Referrers can use what they earn to buy units or withdraw it.</p>
         </>
       )}
     </>

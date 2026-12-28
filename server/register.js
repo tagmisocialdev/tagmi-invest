@@ -10,6 +10,6 @@ printCsv(await db.query(process.argv.includes('--review')
       u.name, u.email, ${utc('o.settled_at')} AS received_utc
      FROM orders o JOIN users u ON u.id = o.user_id WHERE o.status = 'review' ORDER BY o.settled_at`
   : `SELECT c.number AS certificate, c.holder_name, o.address, u.email, c.units, o.currency, o.amount_minor / 100.0 AS amount,
-      o.flw_transaction_id, ${utc('c.issued_at')} AS issued_utc, c.is_test, o.agreement_version
+      CASE WHEN o.paid_with_earnings THEN 'referral earnings' ELSE 'flutterwave' END AS paid_with, o.flw_transaction_id, ${utc('c.issued_at')} AS issued_utc, c.is_test, o.agreement_version
      FROM certificates c JOIN users u ON u.id = c.user_id JOIN orders o ON o.tx_ref = c.tx_ref ORDER BY c.number`))
 await db.close()

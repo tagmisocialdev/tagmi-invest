@@ -1,7 +1,8 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { newReferralCode } from './db.js'
+import { randomCode } from './db.js'
 import { HttpError } from './errors.js'
+import { cleanUsername } from './referrals.js'
 
 const scryptAsync = promisify(scrypt)
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
@@ -17,7 +18,7 @@ async function hashPassword(password) {
   return `${salt.toString('hex')}:${key.toString('hex')}`
 }
 
-async function passwordMatches(password, stored) {
+export async function passwordMatches(password, stored) {
   const [salt, key] = stored.split(':').map(part => Buffer.from(part, 'hex'))
   return timingSafeEqual(await scryptAsync(password, salt, 32, SCRYPT), key)
 }
@@ -49,7 +50,7 @@ function cleanPassword(value) {
   return value
 }
 
-export function createAuth({ db, config, mailer, referrals }) {
+export function createAuth({ db, config, mailer, referrals, twoFactor }) {
   const decoyHash = hashPassword(randomBytes(16).toString('hex'))
   const cookieOptions = {
     httpOnly: true,
@@ -78,15 +79,21 @@ export function createAuth({ db, config, mailer, referrals }) {
       const name = cleanName(body.name)
       const email = cleanEmail(body.email)
       const referrerId = await referrals.referrerId(body.referralCode)
+      // Optional here: anyone without one can choose it later on the referrals page.
+      const username = body.username ? await cleanUsername(db, body.username) : null
       const passwordHash = await hashPassword(cleanPassword(body.password))
       const created = await db.one(
-        `INSERT INTO users (email, name, password_hash, created_at, referral_code, referred_by)
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO NOTHING RETURNING id`,
-        [email, name, passwordHash, Date.now(), newReferralCode(), referrerId],
+        `INSERT INTO users (email, name, password_hash, created_at, referral_code, referred_by, username)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
+        [email, name, passwordHash, Date.now(), randomCode(8), referrerId, username],
       )
-      if (!created) throw new HttpError(409, 'An account with this email already exists. Log in instead.')
+      if (!created) {
+        // Taken by someone else signing up at the same moment.
+        if (!(await db.one('SELECT id FROM users WHERE email = $1', [email]))) throw new HttpError(409, 'That username is taken. Try another one.')
+        throw new HttpError(409, 'An account with this email already exists. Log in instead.')
+      }
       await startSession(res, created.id)
-      return { email, name }
+      return { user: { email, name, twoFactor: false } }
     },
 
     async login(res, body) {
@@ -96,14 +103,23 @@ export function createAuth({ db, config, mailer, referrals }) {
       // Hash either way so response time doesn't reveal which emails have accounts.
       const ok = await passwordMatches(password, user?.password_hash ?? (await decoyHash))
       if (!user || !ok) throw new HttpError(401, 'Incorrect email or password.')
+      const enabled = user.totp_enabled_at !== null
+      if (enabled) {
+        if (!body.code) return { codeRequired: true }
+        await twoFactor.verify(user.id, body.code)
+      }
       await startSession(res, user.id)
-      return { email: user.email, name: user.name }
+      return { user: { email: user.email, name: user.name, twoFactor: enabled } }
     },
 
     async logout(req, res) {
       const token = readToken(req)
       if (token) await db.run('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)])
       res.clearCookie(COOKIE, cookieOptions)
+    },
+
+    async endOtherSessions(req) {
+      await db.run('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [req.user.id, sha256(readToken(req))])
     },
 
     async requestReset(body) {
@@ -137,7 +153,7 @@ export function createAuth({ db, config, mailer, referrals }) {
       const token = readToken(req)
       if (!token) return null
       return (await db.one(
-        `SELECT users.id, users.email, users.name FROM sessions
+        `SELECT users.id, users.email, users.name, users.totp_enabled_at IS NOT NULL AS "twoFactor" FROM sessions
          JOIN users ON users.id = sessions.user_id
          WHERE token_hash = $1 AND expires_at > $2`,
         [sha256(token), Date.now()],

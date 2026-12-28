@@ -4,10 +4,10 @@ import { api } from './api.js'
 export const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
 
-/** Loads a GET endpoint. `data` is null until the first response arrives. */
+/** Loads a GET endpoint. `data` is null until the first response arrives. A null path loads nothing. */
 export function useApi(path) {
   const [state, setState] = useState({ data: null, error: null })
-  const load = useCallback(() => api.get(path).then(
+  const load = useCallback(async () => path && api.get(path).then(
     data => setState({ data, error: null }),
     error => setState(previous => ({ ...previous, error })),
   ), [path])

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 
 // 32 characters, leaving out 0, 1, I and O, which are easily confused when read aloud or copied.
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
-export const newReferralCode = () => Array.from(randomBytes(8), byte => CODE_ALPHABET[byte % 32]).join('')
+export const randomCode = length => Array.from(randomBytes(length), byte => CODE_ALPHABET[byte % 32]).join('')
 
 // Every timestamp is milliseconds since 1970 in a BIGINT, read back as a JavaScript number.
 const SCHEMA = `
@@ -17,6 +17,19 @@ const SCHEMA = `
     created_at BIGINT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS users_by_referrer ON users(referred_by);
+  -- username: chosen once, kept in lower case, and works as a referral code alongside referral_code.
+  -- totp_*: Google Authenticator. The key is there from setup, but only counts once totp_enabled_at is set.
+  ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS username TEXT UNIQUE,
+    ADD COLUMN IF NOT EXISTS totp_secret TEXT,
+    ADD COLUMN IF NOT EXISTS totp_enabled_at BIGINT,
+    ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+
+  CREATE TABLE IF NOT EXISTS recovery_codes (
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (user_id, code_hash)
+  );
 
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -74,7 +87,8 @@ const SCHEMA = `
   -- Set when the buyer accepted an agreement, which happens as the order is created.
   ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS address TEXT,
-    ADD COLUMN IF NOT EXISTS agreement_version TEXT REFERENCES agreements(version);
+    ADD COLUMN IF NOT EXISTS agreement_version TEXT REFERENCES agreements(version),
+    ADD COLUMN IF NOT EXISTS paid_with_earnings BOOLEAN NOT NULL DEFAULT FALSE;
   CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user_id, created_at);
   CREATE INDEX IF NOT EXISTS orders_by_status ON orders(status, created_at);
 
@@ -89,7 +103,7 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS certificates_by_user ON certificates(user_id);
 
-  -- due: owed to the referrer    paid: sent to them    void: the purchase was refunded or reversed
+  -- due: part of the referrer's balance    paid: sent before withdrawals existed    void: the purchase was refunded or reversed
   -- level: 1 for the buyer's direct referrer, 2 for the person who referred them, and so on
   CREATE TABLE IF NOT EXISTS commissions (
     tx_ref TEXT NOT NULL REFERENCES orders(tx_ref),
@@ -115,6 +129,23 @@ const SCHEMA = `
     END IF;
   END $$;
   CREATE INDEX IF NOT EXISTS commissions_by_referrer ON commissions(referrer_id, created_at);
+
+  -- requested: waiting for TagMi to send it    paid: sent    rejected: returned to the balance
+  CREATE TABLE IF NOT EXISTS withdrawals (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    currency TEXT NOT NULL,
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    bank_name TEXT NOT NULL,
+    account_number TEXT NOT NULL,
+    account_name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('requested','paid','rejected')),
+    note TEXT,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS withdrawals_by_user ON withdrawals(user_id, created_at);
+  CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_one_open ON withdrawals(user_id, currency) WHERE status = 'requested';
 
   -- Shared by every server instance, so limits hold however many are running.
   CREATE TABLE IF NOT EXISTS rate_limits (
@@ -221,7 +252,7 @@ export async function migrate(db) {
 }
 
 /**
- * Serialises everything that hands out units or certificate numbers, across every server instance.
+ * Serialises everything that hands out units, certificate numbers or referral earnings, across every server instance.
  * Call first thing inside a transaction; the lock is released when it ends.
  */
 export const lockStock = tx => tx.query('SELECT pg_advisory_xact_lock(7319)')

@@ -20,6 +20,10 @@ export function createMailer(config) {
   return {
     available: Boolean(transport) || !config.production,
 
+    sendNotice: (user, subject, text) => background(send({
+      to: user.email, subject, text: `Hello ${user.name},\n\n${text}`,
+    }, subject)),
+
     sendReset: (user, link) => background(send({
       to: user.email,
       subject: 'Reset your TagMi password',

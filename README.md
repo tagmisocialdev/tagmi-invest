@@ -104,11 +104,38 @@ referral, and each purchase they complete earns commission in the currency paid,
 Nobody above level 3 earns. The rates are `REFERRAL_PERCENTS` in `shared/offering.js`. A change applies to
 purchases completed from then on; commissions already recorded keep their amounts.
 
-The site records what is owed but does not send money. Pay referrers yourself, then mark each commission by reference and level.
+Each person picks a username when they sign up, or later on the referrals page, and it becomes their referral code. It can't be
+changed afterwards. Codes shared before that keep working.
+
+Commissions add to a balance, kept separately for each currency. The balance can buy units, which earns nobody a
+commission, or be withdrawn to a bank account. A withdrawal needs Google Authenticator turned on.
+
+The site does not send the money. Pay each withdrawal by bank transfer, then mark it paid:
+
+```bash
+npm run -s withdrawals > withdrawals.csv
+npm run -s withdrawals -- --paid ID
+npm run -s withdrawals -- --reject ID "Reason shown to the investor"
+```
+
+Before paying, check that `balance_left` is not below zero, which means a purchase behind the money was refunded, and that
+your bank shows the same account name. Rejecting returns the money to the balance.
+The smallest withdrawal is `MIN_WITHDRAWAL_MINOR` in `shared/offering.js`.
+
 Refunds are not detected automatically, so void the commissions when you refund a purchase. That cancels every level:
 
 ```bash
 npm run -s commissions > commissions.csv
-npm run -s commissions -- --paid REFERENCE LEVEL
 npm run -s commissions -- --void REFERENCE
 ```
+
+## Google Authenticator
+
+Investors turn it on under Security. Logging in and using referral earnings then also need a code, and turning it on
+logs out their other devices. They get eight recovery codes for a lost phone. If they lose those too, confirm who they are, then:
+
+```bash
+npm run -s authenticator-off -- EMAIL
+```
+
+The keys are stored in the database as they are, so treat a copy of the database as secret.

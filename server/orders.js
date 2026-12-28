@@ -8,7 +8,7 @@ import { HttpError } from './errors.js'
 const HOLD_MS = 30 * 60 * 1000
 const EXPIRE_MS = 72 * 60 * 60 * 1000
 
-export function createOrders({ db, config, flutterwave, mailer, referrals, agreements }) {
+export function createOrders({ db, config, flutterwave, mailer, referrals, agreements, twoFactor }) {
   const getOrder = (q, txRef) => q.one('SELECT * FROM orders WHERE tx_ref = $1', [txRef])
 
   async function unitsSold(q) {
@@ -59,6 +59,27 @@ export function createOrders({ db, config, flutterwave, mailer, referrals, agree
 
     const txRef = `tagmi-${randomUUID()}`
     const now = Date.now()
+    if (body.payWith === 'earnings') {
+      if (!config.referralsEnabled) throw new HttpError(404, 'The referral programme is not open.')
+      const spend = q => referrals.requireBalance(q, user.id, currency, amountMinor)
+      // Checked before the code too, so an order that can't succeed doesn't use the code up.
+      await spend(db)
+      if (user.twoFactor) await twoFactor.verify(user.id, body.code)
+      const number = await db.transaction(async tx => {
+        await lockStock(tx)
+        await requireAvailable(tx, units)
+        await spend(tx)
+        const order = await tx.one(
+          `INSERT INTO orders (tx_ref, user_id, holder_name, units, price_usd_cents, currency, amount_minor, status, held_until, created_at,
+             address, agreement_version, settled_at, paid_with_earnings)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'paid', 0, $8, $9, $10, $8, TRUE) RETURNING *`,
+          [txRef, user.id, holderName, units, priceCents, currency, amountMinor, now, address, agreement?.version ?? null],
+        )
+        return allot(tx, order, now)
+      })
+      await sendCertificate(number)
+      return { txRef }
+    }
     await db.transaction(async tx => {
       await lockStock(tx)
       await releaseHolds(tx, user.id)
@@ -148,8 +169,24 @@ export function createOrders({ db, config, flutterwave, mailer, referrals, agree
     return publicOrder(await getOrder(db, txRef))
   }
 
+  /** Issues the certificate for an order just marked paid. Only call it while holding the stock lock. */
+  async function allot(tx, order, now) {
+    const { n: last } = await tx.one('SELECT COALESCE(MAX(number), 0) AS n FROM certificates')
+    const number = Math.max(last + 1, config.firstCertificateNumber)
+    await tx.run('INSERT INTO certificates VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [number, order.tx_ref, order.user_id, order.holder_name, order.units, config.testPayments, now])
+    await referrals.record(tx, order, now)
+    return number
+  }
+
+  async function sendCertificate(number) {
+    const certificate = await db.one('SELECT * FROM certificates WHERE number = $1', [number])
+    const user = await db.one('SELECT * FROM users WHERE id = $1', [certificate.user_id])
+    mailer.sendCertificate(user, certificate)
+  }
+
   /**
-   * The only place shares are allotted. `payment` must come from Flutterwave's verify API, never
+   * Turns a Flutterwave payment into shares. `payment` must come from Flutterwave's verify API, never
    * from a browser or a webhook body. Safe to call repeatedly or at the same time from several
    * servers: the stock lock makes an order settle at most once.
    */
@@ -186,19 +223,9 @@ export function createOrders({ db, config, flutterwave, mailer, referrals, agree
         console.error(`[orders] ${txRef} needs review: ${reason}`)
         return null
       }
-      const { n: last } = await tx.one('SELECT COALESCE(MAX(number), 0) AS n FROM certificates')
-      const number = Math.max(last + 1, config.firstCertificateNumber)
-      await tx.run('INSERT INTO certificates VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [number, txRef, order.user_id, order.holder_name, order.units, config.testPayments, now])
-      await referrals.record(tx, order, now)
-      return number
+      return allot(tx, order, now)
     })
-
-    if (issued !== null) {
-      const certificate = await db.one('SELECT * FROM certificates WHERE number = $1', [issued])
-      const user = await db.one('SELECT * FROM users WHERE id = $1', [certificate.user_id])
-      mailer.sendCertificate(user, certificate)
-    }
+    if (issued !== null) await sendCertificate(issued)
   }
 
   async function check(user, txRef, transactionId) {
@@ -258,6 +285,7 @@ export function createOrders({ db, config, flutterwave, mailer, referrals, agree
       currency: order.currency,
       amountMinor: order.amount_minor,
       status: order.status,
+      paidWithEarnings: order.paid_with_earnings,
       createdAt: order.created_at,
       certificateNumber: certificate?.number ?? null,
       hasAgreement: order.agreement_version !== null,

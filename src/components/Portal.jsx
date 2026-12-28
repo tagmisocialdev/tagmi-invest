@@ -20,6 +20,7 @@ export function PortalLayout() {
               <NavLink to="/dashboard"><Icon name="home" />Dashboard</NavLink>
               <NavLink to="/invest"><Icon name="add" />Buy units</NavLink>
               {referralsOpen && <NavLink to="/referrals"><Icon name="share" />Referrals</NavLink>}
+              <NavLink to="/security"><Icon name="lock" />Security</NavLink>
             </nav>
             <button className="p-logout" onClick={signOut.run} disabled={signOut.busy}>Log out</button>
           </>

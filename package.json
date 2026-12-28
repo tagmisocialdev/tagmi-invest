@@ -16,6 +16,8 @@
     "shareholders": "node --env-file-if-exists=.env server/register.js",
     "agreement": "node --env-file-if-exists=.env server/agreement.js",
     "commissions": "node --env-file-if-exists=.env server/commissions.js",
+    "withdrawals": "node --env-file-if-exists=.env server/payouts.js",
+    "authenticator-off": "node --env-file-if-exists=.env server/authenticator-off.js",
     "db:migrate": "node --env-file-if-exists=.env server/migrate.js"
   },
   "dependencies": {
@@ -33,7 +35,8 @@
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.8"
+    "react-router-dom": "^7.18.8",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

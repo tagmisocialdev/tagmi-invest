@@ -18,6 +18,7 @@ import Invest from './pages/Invest.jsx'
 import Landing from './pages/Landing.jsx'
 import PaymentCallback from './pages/PaymentCallback.jsx'
 import Referrals from './pages/Referrals.jsx'
+import Security from './pages/Security.jsx'
 
 rememberReferral()
 
@@ -38,6 +39,7 @@ createRoot(document.getElementById('root')).render(
               <Route element={<RequireUser />}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/invest" element={<Invest />} />
+                <Route path="/security" element={<Security />} />
                 <Route path="/payment/callback" element={<PaymentCallback />} />
               </Route>
             </Route>

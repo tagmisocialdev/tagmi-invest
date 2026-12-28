@@ -93,7 +93,7 @@ export function createAuth({ db, config, mailer, referrals, twoFactor }) {
         throw new HttpError(409, 'An account with this email already exists. Log in instead.')
       }
       await startSession(res, created.id)
-      return { user: { email, name, twoFactor: false } }
+      return { user: { email, name, twoFactor: false, admin: false } }
     },
 
     async login(res, body) {
@@ -109,7 +109,7 @@ export function createAuth({ db, config, mailer, referrals, twoFactor }) {
         await twoFactor.verify(user.id, body.code)
       }
       await startSession(res, user.id)
-      return { user: { email: user.email, name: user.name, twoFactor: enabled } }
+      return { user: { email: user.email, name: user.name, twoFactor: enabled, admin: user.is_admin } }
     },
 
     async logout(req, res) {
@@ -153,7 +153,7 @@ export function createAuth({ db, config, mailer, referrals, twoFactor }) {
       const token = readToken(req)
       if (!token) return null
       return (await db.one(
-        `SELECT users.id, users.email, users.name, users.totp_enabled_at IS NOT NULL AS "twoFactor" FROM sessions
+        `SELECT users.id, users.email, users.name, users.totp_enabled_at IS NOT NULL AS "twoFactor", users.is_admin AS admin FROM sessions
          JOIN users ON users.id = sessions.user_id
          WHERE token_hash = $1 AND expires_at > $2`,
         [sha256(token), Date.now()],

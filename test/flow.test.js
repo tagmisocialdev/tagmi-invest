@@ -624,6 +624,43 @@ test('earnings can be withdrawn once, only with an authenticator', async () => {
   assert.equal((await ada('POST', '/orders', order(1, { payWith: 'earnings' }))).status, 409)
 })
 
+test('only a protected admin can see and close withdrawals', async () => {
+  await start({ REFERRALS_ENABLED: 'true' })
+  const ada = await earner(5_000)
+  const { secret } = await protect(ada)
+  assert.equal((await ada('POST', '/withdrawals', withdrawal(3_000, codeFor(secret)))).status, 201)
+
+  const boss = await investor('Boss')
+  const list = call => call('GET', '/admin/withdrawals')
+  const close = (call, id, body) => call('POST', `/admin/withdrawals/${id}`, body)
+  assert.equal((await list(client())).status, 401)
+  assert.equal((await close(client(), 1, { status: 'paid' })).status, 401)
+  for (const call of [ada, boss]) {
+    assert.equal((await list(call)).status, 404)
+    assert.equal((await close(call, 1, { status: 'paid' })).status, 404)
+  }
+  await investor('Sly').then(call => call('POST', '/register', { name: 'Sly', email: 'sly@example.com', password: PASSWORD, admin: true, is_admin: true }))
+  assert.equal((await db.one('SELECT COUNT(*) AS n FROM users WHERE is_admin')).n, 0)
+
+  await db.run('UPDATE users SET is_admin = TRUE WHERE email = $1', [boss.email])
+  assert.equal((await list(boss)).status, 403) // no authenticator yet
+  assert.equal((await close(boss, 1, { status: 'paid' })).status, 403)
+  await protect(boss)
+  const [open] = (await list(boss)).body.withdrawals
+  assert.deepEqual([open.status, open.accountNumber, open.amountMinor, open.balanceMinor], ['requested', '0123456789', 3_000, 2_000])
+
+  for (const [id, body] of [[1, {}], [1, { status: 'requested' }], [1, { status: 'rejected' }], [1, { status: 'rejected', note: 'x'.repeat(201) }]]) {
+    assert.equal((await close(boss, id, body)).status, 400)
+  }
+  assert.equal((await close(boss, 99, { status: 'paid' })).status, 409)
+  assert.equal((await close(boss, 'abc', { status: 'paid' })).status, 409)
+  assert.equal((await close(boss, 1, { status: 'paid' })).status, 200)
+  assert.equal((await close(boss, 1, { status: 'rejected', note: 'Changed my mind' })).status, 409)
+  const [closed] = (await list(boss)).body.withdrawals
+  assert.deepEqual([closed.status, closed.handledBy], ['paid', 'Boss'])
+  assert.deepEqual(await balances(ada), { USD: 2_000 })
+})
+
 test('a withdrawal and a purchase made together cannot spend the same money', async () => {
   await start({ REFERRALS_ENABLED: 'true' })
   mock.timers.setTime(Date.parse('2026-12-01T00:00:00Z'))

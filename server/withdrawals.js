@@ -2,6 +2,7 @@ import { MIN_WITHDRAWAL_MINOR, formatMoney } from '../shared/offering.js'
 import { cleanName } from './auth.js'
 import { lockStock } from './db.js'
 import { HttpError } from './errors.js'
+import { LEDGER } from './referrals.js'
 
 function cleanBank(value) {
   const bank = String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')
@@ -48,16 +49,47 @@ export function createWithdrawals({ db, config, mailer, referrals, twoFactor }) 
         `We received your request to withdraw ${amount} to ${bank}, account ending ${accountNumber.slice(-4)}. If this was not you, contact us right away.`)
       if (config.supportEmail) {
         mailer.sendNotice({ name: 'team', email: config.supportEmail }, `Withdrawal of ${amount} to pay`,
-          'An investor asked to withdraw referral earnings. Run "npm run -s withdrawals" to see the details.')
+          `An investor asked to withdraw referral earnings. See the details at ${config.appUrl}/admin`)
+      }
+    },
+
+    /** For admins only: includes full bank details. Everything still open, then the latest that were dealt with. */
+    async list() {
+      return db.query(
+        `SELECT w.id, w.status, u.name AS investor, u.email, w.currency, w.amount_minor AS "amountMinor", w.bank_name AS "bankName",
+           w.account_number AS "accountNumber", w.account_name AS "accountName", w.note, w.created_at AS "createdAt", w.updated_at AS "updatedAt",
+           a.name AS "handledBy",
+           (SELECT SUM(l.amount_minor) FROM (${LEDGER}) l WHERE l.user_id = w.user_id AND l.currency = w.currency)::BIGINT AS "balanceMinor"
+         FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN users a ON a.id = w.handled_by
+         ORDER BY w.status = 'requested' DESC, CASE WHEN w.status = 'requested' THEN w.id END, w.updated_at DESC LIMIT 200`,
+      )
+    },
+
+    async close(admin, id, body) {
+      const { status } = body
+      if (status !== 'paid' && status !== 'rejected') throw new HttpError(400, 'Choose paid or rejected.')
+      const note = status === 'rejected' ? String(body.note ?? '').trim() : null
+      if (note !== null && (note.length < 3 || note.length > 200)) throw new HttpError(400, 'Give the investor a reason, up to 200 characters.')
+      if (!/^\d{1,9}$/.test(id) || !(await closeWithdrawal(db, Number(id), status, note, admin.id))) {
+        throw new HttpError(409, 'This withdrawal was already dealt with. Refresh the page.')
+      }
+      const withdrawal = await db.one('SELECT w.*, u.name, u.email FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.id = $1', [Number(id)])
+      const amount = formatMoney(withdrawal.amount_minor, withdrawal.currency)
+      if (status === 'paid') {
+        mailer.sendNotice(withdrawal, `Your withdrawal of ${amount} was sent`,
+          `We sent ${amount} to ${withdrawal.bank_name}, account ending ${withdrawal.account_number.slice(-4)}.`)
+      } else {
+        mailer.sendNotice(withdrawal, `Your withdrawal of ${amount} was not sent`,
+          `The money is back in your TagMi earnings. Reason: ${note}`)
       }
     },
   }
 }
 
 /** Closes a request that is still open. Returns false when there is no such request. */
-export async function closeWithdrawal(db, id, status, note = null) {
+export async function closeWithdrawal(db, id, status, note = null, adminId = null) {
   return await db.run(
-    "UPDATE withdrawals SET status = $1, note = $2, updated_at = $3 WHERE id = $4 AND status = 'requested'",
-    [status, note, Date.now(), id],
+    "UPDATE withdrawals SET status = $1, note = $2, updated_at = $3, handled_by = $5 WHERE id = $4 AND status = 'requested'",
+    [status, note, Date.now(), id, adminId],
   ) > 0
 }

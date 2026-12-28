@@ -17,6 +17,7 @@
     "agreement": "node --env-file-if-exists=.env server/agreement.js",
     "commissions": "node --env-file-if-exists=.env server/commissions.js",
     "withdrawals": "node --env-file-if-exists=.env server/payouts.js",
+    "admin": "node --env-file-if-exists=.env server/admin.js",
     "authenticator-off": "node --env-file-if-exists=.env server/authenticator-off.js",
     "db:migrate": "node --env-file-if-exists=.env server/migrate.js"
   },

@@ -110,7 +110,16 @@ changed afterwards. Codes shared before that keep working.
 Commissions add to a balance, kept separately for each currency. The balance can buy units, which earns nobody a
 commission, or be withdrawn to a bank account. A withdrawal needs Google Authenticator turned on.
 
-The site does not send the money. Pay each withdrawal by bank transfer, then mark it paid:
+The site does not send the money. Admins pay each request by bank transfer, then mark it paid or reject it at `/admin`.
+Make someone an admin once they have an account. They must also turn on Google Authenticator:
+
+```bash
+npm run -s admin -- --add EMAIL
+npm run -s admin -- --remove EMAIL
+npm run -s admin
+```
+
+The last command lists the admins. The same work can be done without the page:
 
 ```bash
 npm run -s withdrawals > withdrawals.csv

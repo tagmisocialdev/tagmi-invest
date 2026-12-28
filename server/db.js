@@ -23,7 +23,8 @@ const SCHEMA = `
     ADD COLUMN IF NOT EXISTS username TEXT UNIQUE,
     ADD COLUMN IF NOT EXISTS totp_secret TEXT,
     ADD COLUMN IF NOT EXISTS totp_enabled_at BIGINT,
-    ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+    ADD COLUMN IF NOT EXISTS totp_last_step BIGINT,
+    ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
 
   CREATE TABLE IF NOT EXISTS recovery_codes (
     user_id BIGINT NOT NULL REFERENCES users(id),
@@ -144,6 +145,8 @@ const SCHEMA = `
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL
   );
+  -- The admin who marked it paid or rejected. Empty when that was done with the command.
+  ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS handled_by BIGINT REFERENCES users(id);
   CREATE INDEX IF NOT EXISTS withdrawals_by_user ON withdrawals(user_id, created_at);
   CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_one_open ON withdrawals(user_id, currency) WHERE status = 'requested';
 

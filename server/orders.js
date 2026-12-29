@@ -246,9 +246,10 @@ export function createOrders({ db, config, flutterwave, mailer, referrals, agree
   }
 
   async function handleWebhook(event) {
-    const txRef = event?.data?.tx_ref
+    // Older Flutterwave accounts send the payment itself, with txRef, instead of wrapping it in data.
+    const txRef = event?.data?.tx_ref ?? event?.txRef
     if (typeof txRef !== 'string' || !(await getOrder(db, txRef))) return
-    await settle(txRef, event.data.id
+    await settle(txRef, event.data?.id
       ? await flutterwave.verifyById(event.data.id)
       : await flutterwave.verifyByReference(txRef))
   }

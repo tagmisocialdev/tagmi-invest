@@ -122,6 +122,16 @@ test('certificates and orders are private to their owner', async () => {
   assert.equal((await client()('GET', '/certificates/15.pdf')).status, 401)
 })
 
+test('a webhook in the older Flutterwave format confirms the payment too', async () => {
+  const ada = await investor()
+  const { tx_ref: txRef, ...payment } = fake.pay(await buy(ada, 2))
+  const send = hash => client()('POST', '/webhooks/flutterwave', { ...payment, txRef, 'event.type': 'CARD_TRANSACTION' }, { 'verif-hash': hash })
+  assert.equal((await send('wrong')).status, 401)
+  assert.equal((await ada('GET', '/dashboard')).body.units, 0)
+  assert.equal((await send(HASH)).status, 200)
+  assert.equal((await ada('GET', '/dashboard')).body.units, 2)
+})
+
 test('forged webhooks are rejected, and a genuine one cannot claim an unpaid order', async () => {
   const ada = await investor()
   const txRef = await buy(ada, 5)

@@ -63,3 +63,7 @@ test('the Vercel function answers 503 naming the settings when it cannot start',
   assert.deepEqual(JSON.parse(text).reason, ['FLW_SECRET_KEY is required'])
   assert.doesNotMatch(text, /hidden|postgres/)
 })
+
+test('spaces around a pasted webhook hash are ignored', () => {
+  assert.equal(loadConfig({ ...live, FLW_WEBHOOK_HASH: ' hash\n' }).flutterwave.webhookHash, 'hash')
+})

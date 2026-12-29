@@ -51,7 +51,8 @@ export function loadConfig(env = process.env) {
     firstCertificateNumber: integer('FIRST_CERTIFICATE_NUMBER', null),
     flutterwave: {
       secretKey: env.FLW_SECRET_KEY || '',
-      webhookHash: env.FLW_WEBHOOK_HASH || '',
+      // A space or new line picked up when pasting it would make every webhook fail.
+      webhookHash: (env.FLW_WEBHOOK_HASH || '').trim(),
       baseUrl: env.FLW_BASE_URL || 'https://api.flutterwave.com/v3',
     },
     smtpUrl: env.SMTP_URL || '',
